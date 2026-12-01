@@ -4,12 +4,10 @@ import ProgressBar from '../components/ProgressBar.astro';
 import Header from '../components/Header.astro';
 import FloatingPromoAlert from '../components/FloatingPromoAlert.astro';
 import Hero from '../components/Hero.astro';
-import Marquee from '../components/Marquee.astro';
 import Mirror from '../components/Mirror.astro';
 import Steps from '../components/Steps.astro';
 import Eligibility from '../components/Eligibility.astro';
 import Trust from '../components/Trust.astro';
-import TestimonialsIsland from '../components/TestimonialsIsland.astro';
 import Validity from '../components/Validity.astro';
 import Pricing from '../components/Pricing.astro';
 import Virada from '../components/Virada.astro';
@@ -64,13 +62,6 @@ const schema = {
           description: 'Estudos 100% online com flexibilidade de horários pelo celular ou computador.',
         },
       ],
-      aggregateRating: {
-        '@type': 'AggregateRating',
-        ratingValue: '5.0',
-        reviewCount: '5',
-        bestRating: '5',
-        worstRating: '1',
-      },
       educationalCredentialAwarded: {
         '@type': 'EducationalOccupationalCredential',
         '@id': `${siteUrl}#credential`,
@@ -120,21 +111,6 @@ const schema = {
     <Trust />
     <Validity />
     <Virada />
-    <TestimonialsIsland />
-    <div class="testimonials-band" data-ui aria-hidden="true">
-      <Marquee
-        items={[
-          'Casos reais de superação',
-          'Aprovação em concursos públicos',
-          'Matrícula imediata na faculdade',
-          'Promoção e plano de carreira',
-          'Certificado com validade nacional',
-        ]}
-        variant="ink"
-        speed={32}
-        tilt={1.2}
-      />
-    </div>
     <Pricing />
     <Faq />
     <FinalCta />
@@ -143,13 +119,3 @@ const schema = {
   <StickyCta />
   <LeadCaptureModal />
 </Base>
-
-<style>
-  .testimonials-band {
-    position: relative;
-    z-index: 5;
-    margin-top: -1.2rem;
-    margin-bottom: -1.2rem;
-    overflow: clip;
-  }
-</style>
