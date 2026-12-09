@@ -221,29 +221,28 @@ import CtaButton from './CtaButton.astro';
     gap: 0.6rem;
   }
 
+  /* tamanho maior; cor neutra até ser selecionado (amarelo só em aria-pressed) */
   .elig-btn.elig-btn--primary {
     display: inline-flex;
     align-items: center;
     gap: 0.55rem;
-    background: var(--yellow);
-    border-color: var(--yellow);
-    color: var(--ink);
     font-size: clamp(1.02rem, 0.95rem + 0.4vw, 1.18rem);
     padding: 1em 2em;
-    box-shadow: none;
-    transition: transform 0.18s var(--ease-out), box-shadow 0.2s var(--ease-out);
-  }
-
-  .elig-btn.elig-btn--primary:hover {
-    border-color: var(--yellow);
-    transform: translateY(-2px);
-    box-shadow: 0 12px 28px -8px rgb(255 196 0 / 0.6);
   }
 
   .elig-btn.elig-btn--primary[aria-pressed='true'] {
     box-shadow:
       0 0 0 3px var(--green-deep),
       0 0 0 6px var(--paper);
+  }
+
+  /* a seta herda o escuro do texto sobre o amarelo (explícito, não só por currentColor) */
+  .elig-btn.elig-btn--primary[aria-pressed='true'] svg {
+    color: var(--ink);
+  }
+
+  .elig-btn.elig-btn--primary[aria-pressed='true'] svg path {
+    stroke: var(--ink);
   }
 
   .elig-secondary .elig-btn {
@@ -291,8 +290,11 @@ import CtaButton from './CtaButton.astro';
 
   /* cancela de estrada: fechada por padrão; "caminho livre" levanta o braço */
   .elig-gate {
-    width: clamp(150px, 20vw, 205px);
-    margin: 1.9rem auto 0;
+    --gate-w: clamp(150px, 20vw, 205px);
+    width: var(--gate-w);
+    /* o braço levantado sobe ~0,28 da largura acima do topo da cancela:
+       a folga impede que ele atravesse os botões de idade logo acima */
+    margin: calc(var(--gate-w) * 0.29 + 0.9rem) auto 0;
     opacity: 0.95;
   }
 
@@ -308,7 +310,7 @@ import CtaButton from './CtaButton.astro';
   }
 
   .elig-widget.gate-open .gate-arm {
-    transform: rotate(-58deg);
+    transform: rotate(-30deg);
   }
 
   @media (prefers-reduced-motion: no-preference) {
