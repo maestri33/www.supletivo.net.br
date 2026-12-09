@@ -250,6 +250,72 @@
     }
   }
 
+  /*
+   * Desktop: barra encaixada na base da janela, em uma linha, em vez de um
+   * cartão alto que cobre o conteúdo. O rodapé ganha folga igual à altura da
+   * barra enquanto ela está visível, para o fim da página não ficar escondido.
+   */
+  @media (min-width: 900px) {
+    .floating-promo-alert {
+      right: 0;
+      left: 0;
+      bottom: 0;
+      width: 100%;
+    }
+
+    .floating-promo-alert .promo-alert-card {
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      gap: 1.5rem;
+      padding: 0.6rem 2rem;
+      border-radius: 0;
+      border-width: 1.5px 0 0;
+    }
+
+    .floating-promo-alert .promo-alert-header {
+      display: contents;
+    }
+
+    .floating-promo-alert .promo-alert-pill {
+      order: 1;
+    }
+
+    .floating-promo-alert .promo-alert-body {
+      order: 2;
+    }
+
+    .floating-promo-alert .promo-alert-footer {
+      order: 3;
+      flex-direction: row;
+      align-items: center;
+      gap: 1rem;
+      padding-top: 0;
+      border-top: 0;
+    }
+
+    .floating-promo-alert .promo-alert-cta {
+      width: auto;
+      padding-inline: 1.4rem;
+    }
+
+    .floating-promo-alert .promo-alert-close {
+      order: 4;
+    }
+  }
+
+  @media (min-width: 900px) and (max-width: 1199px) {
+    .floating-promo-alert .promo-alert-micro {
+      display: none;
+    }
+  }
+
+  @media (min-width: 900px) {
+    body:has(.floating-promo-alert.is-visible) .footer {
+      padding-bottom: 5.5rem;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .floating-promo-alert.is-visible {
       animation: none !important;

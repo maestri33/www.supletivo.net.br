@@ -76,7 +76,7 @@ const { title, description, schema, noindex = false, kicker, h1, ogImage } = Ast
     color: var(--ink);
   }
 
-  .prose :global(a) {
+  .prose :global(a:not(.btn)) {
     color: var(--green);
     font-weight: 700;
     text-underline-offset: 3px;

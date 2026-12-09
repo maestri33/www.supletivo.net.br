@@ -221,23 +221,13 @@ import CtaButton from './CtaButton.astro';
     gap: 0.6rem;
   }
 
+  /* tamanho maior; cor neutra até ser selecionado (amarelo só em aria-pressed) */
   .elig-btn.elig-btn--primary {
     display: inline-flex;
     align-items: center;
     gap: 0.55rem;
-    background: var(--yellow);
-    border-color: var(--yellow);
-    color: var(--ink);
     font-size: clamp(1.02rem, 0.95rem + 0.4vw, 1.18rem);
     padding: 1em 2em;
-    box-shadow: none;
-    transition: transform 0.18s var(--ease-out), box-shadow 0.2s var(--ease-out);
-  }
-
-  .elig-btn.elig-btn--primary:hover {
-    border-color: var(--yellow);
-    transform: translateY(-2px);
-    box-shadow: 0 12px 28px -8px rgb(255 196 0 / 0.6);
   }
 
   .elig-btn.elig-btn--primary[aria-pressed='true'] {
