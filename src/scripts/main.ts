@@ -327,21 +327,41 @@ if (precoSection && floatingPromo && 'IntersectionObserver' in window) {
   promoSectionObserver.observe(precoSection);
 }
 
-// No mobile/tablet, esconde o alerta flutuante na dobra inicial do Hero para evitar bloquear o CTA principal
+// Esconde o alerta flutuante enquanto ele pode bloquear o CTA principal do Hero.
+// Até 899 px: só na dobra inicial (scroll < 90 px), como sempre foi.
+// A partir de 900 px: enquanto qualquer parte do Hero estiver na tela, porque a
+// barra/cartão cobria o botão "Quero meu diploma" e a seta de rolagem.
 if (floatingPromo) {
-  const updateMobileHeroVisibility = () => {
+  const hero = document.getElementById('hero');
+  const updateHeroVisibility = () => {
+    let hide: boolean;
     if (window.innerWidth <= 899) {
-      if (window.scrollY < 90) {
-        floatingPromo.classList.add('hidden-by-hero');
-      } else {
-        floatingPromo.classList.remove('hidden-by-hero');
-      }
+      hide = window.scrollY < 90;
     } else {
-      floatingPromo.classList.remove('hidden-by-hero');
+      hide = !!hero && hero.getBoundingClientRect().bottom > 0;
     }
+    floatingPromo.classList.toggle('hidden-by-hero', hide);
   };
-  updateMobileHeroVisibility();
-  window.addEventListener('scroll', updateMobileHeroVisibility, { passive: true });
-  window.addEventListener('resize', updateMobileHeroVisibility, { passive: true });
+  updateHeroVisibility();
+  window.addEventListener('scroll', updateHeroVisibility, { passive: true });
+  window.addEventListener('resize', updateHeroVisibility, { passive: true });
+
+  // Reserva no rodapé a altura real do aviso (barra ou cartão, a partir de 900 px)
+  // para o fim da página não ficar escondido. Acompanha quebra de linha,
+  // redimensionamento, troca barra/cartão e o botão de fechar; vira 0 no mobile
+  // e quando o aviso está fechado. Não depende de :has().
+  const root = document.documentElement;
+  const syncPromoReserve = () => {
+    const cs = getComputedStyle(floatingPromo);
+    const open = window.innerWidth >= 900 && cs.display !== 'none' && floatingPromo.offsetHeight > 0;
+    const reserve = open ? Math.ceil(floatingPromo.offsetHeight + (parseFloat(cs.bottom) || 0)) : 0;
+    root.style.setProperty('--promo-reserve', `${reserve}px`);
+  };
+  syncPromoReserve();
+  window.addEventListener('resize', syncPromoReserve, { passive: true });
+  new MutationObserver(syncPromoReserve).observe(floatingPromo, { attributes: true, attributeFilter: ['class'] });
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(syncPromoReserve).observe(floatingPromo);
+  }
 }
 

@@ -129,7 +129,8 @@ const waLabel = '(42) 9 8432-1915';
   .footer {
     background: var(--ink);
     color: var(--muted-on-dark);
-    padding-block: 3.6rem 2.6rem;
+    /* --promo-reserve: altura real do aviso promocional fixo (main.ts), 0 sem ele */
+    padding-block: 3.6rem calc(2.6rem + var(--promo-reserve, 0px));
     font-size: 0.86rem;
     /* faixa tricolor de alta precisão (3px) fechando a página */
     border-top: 3px solid transparent;

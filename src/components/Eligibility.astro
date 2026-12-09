@@ -236,6 +236,15 @@ import CtaButton from './CtaButton.astro';
       0 0 0 6px var(--paper);
   }
 
+  /* a seta herda o escuro do texto sobre o amarelo (explícito, não só por currentColor) */
+  .elig-btn.elig-btn--primary[aria-pressed='true'] svg {
+    color: var(--ink);
+  }
+
+  .elig-btn.elig-btn--primary[aria-pressed='true'] svg path {
+    stroke: var(--ink);
+  }
+
   .elig-secondary .elig-btn {
     font-size: 0.9rem;
     padding: 0.7em 1.3em;
@@ -281,8 +290,11 @@ import CtaButton from './CtaButton.astro';
 
   /* cancela de estrada: fechada por padrão; "caminho livre" levanta o braço */
   .elig-gate {
-    width: clamp(150px, 20vw, 205px);
-    margin: 1.9rem auto 0;
+    --gate-w: clamp(150px, 20vw, 205px);
+    width: var(--gate-w);
+    /* o braço levantado sobe ~0,28 da largura acima do topo da cancela:
+       a folga impede que ele atravesse os botões de idade logo acima */
+    margin: calc(var(--gate-w) * 0.29 + 0.9rem) auto 0;
     opacity: 0.95;
   }
 
@@ -298,7 +310,7 @@ import CtaButton from './CtaButton.astro';
   }
 
   .elig-widget.gate-open .gate-arm {
-    transform: rotate(-58deg);
+    transform: rotate(-30deg);
   }
 
   @media (prefers-reduced-motion: no-preference) {

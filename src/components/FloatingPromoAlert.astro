@@ -251,11 +251,33 @@
   }
 
   /*
-   * Desktop: barra encaixada na base da janela, em uma linha, em vez de um
-   * cartão alto que cobre o conteúdo. O rodapé ganha folga igual à altura da
-   * barra enquanto ela está visível, para o fim da página não ficar escondido.
+   * A partir de 900 px o aviso some enquanto o Hero está na tela (classe
+   * hidden-by-hero, ligada em main.ts): ali ele cobria o botão "Quero meu
+   * diploma", a seta de rolagem e o diploma. Escondido de verdade, sem
+   * clique nem foco por baixo.
    */
   @media (min-width: 900px) {
+    .floating-promo-alert.hidden-by-hero,
+    .floating-promo-alert.hidden-by-section {
+      visibility: hidden;
+      transition:
+        opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+        transform 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+        visibility 0s linear 0.3s !important;
+    }
+  }
+
+  /*
+   * Desktop largo: barra encaixada na base da janela, em uma linha, em vez de
+   * um cartão alto que cobre o conteúdo. A uma linha ela só cabe com folga a
+   * partir de 1100 px (o conteúdo pede cerca de 980 px; o selo e o texto
+   * quebravam em 2 ou 3 linhas entre 900 e 975 px, conforme a fonte). Abaixo
+   * disso vale o cartão, como na main.
+   * O rodapé ganha folga igual à altura real do aviso (variável
+   * --promo-reserve, medida em main.ts), então acompanha quebras de linha e
+   * redimensionamento e não depende de :has().
+   */
+  @media (min-width: 1100px) {
     .floating-promo-alert {
       right: 0;
       left: 0;
@@ -304,15 +326,9 @@
     }
   }
 
-  @media (min-width: 900px) and (max-width: 1199px) {
+  @media (min-width: 1100px) and (max-width: 1199px) {
     .floating-promo-alert .promo-alert-micro {
       display: none;
-    }
-  }
-
-  @media (min-width: 900px) {
-    body:has(.floating-promo-alert.is-visible) .footer {
-      padding-bottom: 5.5rem;
     }
   }
 
