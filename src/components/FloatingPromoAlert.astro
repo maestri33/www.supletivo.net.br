@@ -37,12 +37,34 @@
     opacity: 0 !important;
     pointer-events: none !important;
     transform: translateY(16px) scale(0.96) !important;
-    transition: opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1), transform 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    visibility: hidden;
+  }
+
+  /*
+   * The entry animation has no "forwards" fill: with it the animation kept
+   * holding opacity and transform, so the fade never ran. The transition sits
+   * on the base rule so it plays both ways; visibility flips after the fade,
+   * which also takes the hidden alert out of keyboard focus.
+   */
+  @media (prefers-reduced-motion: no-preference) {
+    .floating-promo-alert {
+      transition:
+        opacity 0.3s var(--ease-out),
+        transform 0.3s var(--ease-out);
+    }
+
+    .floating-promo-alert.hidden-by-section,
+    .floating-promo-alert.hidden-by-hero {
+      transition:
+        opacity 0.3s var(--ease-out),
+        transform 0.3s var(--ease-out),
+        visibility 0s linear 0.3s;
+    }
   }
 
   .floating-promo-alert.is-visible {
     display: block;
-    animation: alertSlideIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation: alertSlideIn 0.45s var(--ease-out);
   }
 
   .floating-promo-alert .promo-alert-card {
@@ -251,31 +273,11 @@
   }
 
   /*
-   * A partir de 900 px o aviso some enquanto o Hero está na tela (classe
-   * hidden-by-hero, ligada em main.ts): ali ele cobria o botão "Quero meu
-   * diploma", a seta de rolagem e o diploma. Escondido de verdade, sem
-   * clique nem foco por baixo.
-   */
-  @media (min-width: 900px) {
-    .floating-promo-alert.hidden-by-hero,
-    .floating-promo-alert.hidden-by-section {
-      visibility: hidden;
-      transition:
-        opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1),
-        transform 0.3s cubic-bezier(0.16, 1, 0.3, 1),
-        visibility 0s linear 0.3s !important;
-    }
-  }
-
-  /*
    * Desktop largo: barra encaixada na base da janela, em uma linha, em vez de
    * um cartão alto que cobre o conteúdo. A uma linha ela só cabe com folga a
    * partir de 1100 px (o conteúdo pede cerca de 980 px; o selo e o texto
    * quebravam em 2 ou 3 linhas entre 900 e 975 px, conforme a fonte). Abaixo
    * disso vale o cartão, como na main.
-   * O rodapé ganha folga igual à altura real do aviso (variável
-   * --promo-reserve, medida em main.ts), então acompanha quebras de linha e
-   * redimensionamento e não depende de :has().
    */
   @media (min-width: 1100px) {
     .floating-promo-alert {

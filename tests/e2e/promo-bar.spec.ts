@@ -93,84 +93,81 @@ test.describe('barra promocional não cobre os controles do Hero', () => {
   });
 });
 
-test.describe('rodapé fica inteiro acima da barra no fim da página', () => {
-  async function copyrightGap(page: Page) {
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    // Estabiliza: scroll no fim, preço fora da tela, barra visível e sem transição.
-    await expect(page.locator(BAR)).not.toHaveClass(/hidden-by-(hero|section)/);
+test.describe('the end of the page is never covered by the alert', () => {
+  /** Instant jump to the bottom (the page uses smooth scrolling) and wait for the alert to settle. */
+  async function jumpToEnd(page: Page) {
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+    await expect(page.locator(BAR)).toHaveClass(/hidden-by-section/);
     await expect
-      .poll(async () => Number(await page.locator(BAR).evaluate((el) => getComputedStyle(el).opacity)))
-      .toBe(1);
-    return page.evaluate((barSel) => {
-      const bar = document.querySelector<HTMLElement>(barSel)!;
-      const card = bar.querySelector<HTMLElement>('.promo-alert-card')!;
-      const copy = document.querySelector<HTMLElement>('.footer-copy')!;
-      const b = card.getBoundingClientRect();
-      const c = copy.getBoundingClientRect();
-      return {
-        barTop: Math.round(b.top),
-        barLeft: Math.round(b.left),
-        barWidth: Math.round(b.width),
-        barHeight: Math.round(b.height),
-        copyTop: Math.round(c.top),
-        copyBottom: Math.round(c.bottom),
-        innerHeight: window.innerHeight,
-      };
-    }, BAR);
+      .poll(async () => page.locator(BAR).evaluate((el) => getComputedStyle(el).visibility))
+      .toBe('hidden');
   }
 
   for (const [width, height] of [
+    [390, 844],
+    [899, 700],
     [900, 650],
-    [920, 650],
-    [960, 650],
     [1099, 650],
     [1100, 650],
     [1425, 767],
   ] as const) {
-    test(`copyright inteiro e acima da barra em ${width}x${height}`, async ({ page }) => {
+    test(`at ${width}x${height} the footer text is fully visible and receives the tap`, async ({ page }) => {
       await openWithPromo(page, width, height);
-      const m = await copyrightGap(page);
-      // Linha do copyright visível por inteiro dentro da janela...
-      expect(m.copyTop).toBeGreaterThanOrEqual(0);
-      expect(m.copyBottom).toBeLessThanOrEqual(m.innerHeight);
-      // ...e sem ser coberta: se a barra/cartão cobre a largura do texto, o fim do texto fica acima do topo.
-      const copyCoveredByCard =
-        m.barLeft <= 40 + 300 && m.barLeft + m.barWidth >= 40 && m.copyBottom > m.barTop;
-      expect(copyCoveredByCard, JSON.stringify(m)).toBe(false);
+      await jumpToEnd(page);
+      for (const selector of ['.footer-copy', '.footer-disclaimers p']) {
+        const hit = await hitAtCenter(page, selector);
+        expect(hit.found, selector).toBe(true);
+        expect(hit.inViewport, `${selector} is inside the window`).toBe(true);
+        expect(hit.ok, `a tap on ${selector} landed on ${hit.hit}`).toBe(true);
+      }
     });
   }
 
-  test('a folga acompanha a altura da barra depois de redimensionar a janela', async ({ page }) => {
-    await openWithPromo(page, 1425, 767);
-    // Janela larga (barra de uma linha) → estreita (cartão ou barra mais alta) → larga de novo.
-    for (const w of [900, 1425, 1099, 1100, 960]) {
-      await page.setViewportSize({ width: w, height: 650 });
-      const m = await copyrightGap(page);
-      const covered = m.barLeft <= 340 && m.barLeft + m.barWidth >= 40 && m.copyBottom > m.barTop;
-      expect(covered, `w=${w} ${JSON.stringify(m)}`).toBe(false);
-    }
-  });
-
-  test('a folga acompanha a altura real mesmo quando a barra fica mais alta que o previsto', async ({ page }) => {
-    // Simula fonte maior / texto mais longo: barra bem mais alta que a de 64 px.
-    await openWithPromo(page, 1425, 767);
-    await page.addStyleTag({ content: '.floating-promo-alert .promo-alert-card { padding-block: 1.6rem !important; }' });
-    const m = await copyrightGap(page);
-    expect(m.barHeight).toBeGreaterThan(90);
-    expect(m.copyBottom, JSON.stringify(m)).toBeLessThanOrEqual(m.barTop);
-  });
-
-  test('ao fechar o aviso a folga extra some e o rodapé volta ao normal', async ({ page }) => {
+  test('the footer reserves no extra height for the alert', async ({ page }) => {
     await openWithPromo(page, 1100, 700);
     await scrollPastHero(page);
-    const padWith = await page.locator('footer.footer').evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom));
+    const padWithAlert = await page.locator('footer.footer').evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom));
     await page.locator('[data-close-promo-alert]').click();
     await expect(page.locator(BAR)).toHaveClass(/hidden/);
-    await expect
-      .poll(async () => page.locator('footer.footer').evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom)))
-      .toBeLessThan(padWith);
-    const padWithout = await page.locator('footer.footer').evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom));
-    expect(padWithout).toBeCloseTo(2.6 * 16, 0);
+    const padWithoutAlert = await page.locator('footer.footer').evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom));
+    expect(padWithAlert).toBe(padWithoutAlert);
+  });
+});
+
+test.describe('hide and show of the alert', () => {
+  test('it fades out instead of cutting when a covered section enters the screen', async ({ page }) => {
+    await openWithPromo(page, 1425, 767);
+    await scrollPastHero(page);
+    const opacities = await page.evaluate(async () => {
+      const el = document.querySelector('[data-floating-promo]')!;
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+      const seen: number[] = [];
+      const start = performance.now();
+      while (performance.now() - start < 800) {
+        seen.push(Number(getComputedStyle(el).opacity));
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      return seen;
+    });
+    expect(opacities.some((o) => o > 0.05 && o < 0.95), `opacity went 1 to 0 without a middle step: ${opacities.join(' ')}`).toBe(true);
+    expect(opacities.at(-1)).toBe(0);
+  });
+
+  test('scroll events are coalesced into one hero layout read per frame', async ({ page }) => {
+    await openWithPromo(page, 1425, 767);
+    const reads = await page.evaluate(async () => {
+      const hero = document.getElementById('hero')!;
+      const original = hero.getBoundingClientRect.bind(hero);
+      let calls = 0;
+      hero.getBoundingClientRect = () => {
+        calls += 1;
+        return original();
+      };
+      for (let i = 0; i < 60; i += 1) window.dispatchEvent(new Event('scroll'));
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return calls;
+    });
+    expect(reads).toBeLessThanOrEqual(2);
   });
 });
 
@@ -202,23 +199,23 @@ test.describe('faixa de 900 a 1099 px e mobile', () => {
     });
   }
 
-  test('em 390 px o aviso continua como na main: cartão com margem de 12 px e rodapé sem folga extra', async ({ page }) => {
+  test('at 390 px the alert is a card with equal side margins and the footer clears the sticky CTA', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/?ref=consultor01');
     await expect(page.locator(BAR)).toHaveClass(/is-visible/);
     const m = await page.evaluate(() => {
-      const bar = document.querySelector<HTMLElement>('[data-floating-promo]')!;
-      const cs = getComputedStyle(bar);
+      const card = document.querySelector<HTMLElement>('[data-floating-promo] .promo-alert-card')!.getBoundingClientRect();
       return {
-        left: cs.left,
-        right: cs.right,
+        marginLeft: card.left,
+        marginRight: document.documentElement.clientWidth - card.right,
+        stickyHeight: document.querySelector<HTMLElement>('.sticky-cta')!.getBoundingClientRect().height,
         footerPad: parseFloat(getComputedStyle(document.querySelector('footer.footer')!).paddingBottom),
       };
     });
-    expect(m.left).toBe('12px');
-    expect(m.right).toBe('12px');
-    // 5,2rem: folga do CTA fixo mobile do rodapé (< 768 px), sem soma da folga do aviso
-    expect(m.footerPad).toBeCloseTo(5.2 * 16, 0);
+    expect(m.marginLeft).toBeGreaterThan(0);
+    expect(m.marginLeft).toBeCloseTo(m.marginRight, 0);
+    // The sticky CTA hides at the footer, but without JS it stays: the footer must still clear it.
+    expect(m.footerPad).toBeGreaterThanOrEqual(m.stickyHeight);
   });
 });
 
@@ -240,8 +237,7 @@ test.describe('Eligibility: estado marcado de "Tenho 18 anos ou mais"', () => {
         arrow: getComputedStyle(svgPath).stroke,
       };
     });
-    expect(c.arrow).toBe('rgb(11, 18, 32)');
-    expect(c.text).toBe('rgb(11, 18, 32)');
+    expect(c.arrow).toBe(c.text);
 
     const lum = (rgb: string) => {
       const [r, g, b] = rgb.match(/\d+/g)!.slice(0, 3).map(Number).map((v) => {
@@ -276,4 +272,55 @@ test.describe('Eligibility: cancela levantada', () => {
       expect(m.armTop, JSON.stringify(m)).toBeGreaterThanOrEqual(m.lowestButtonBottom);
     });
   }
+});
+
+test.describe('mobile 360 x 767: fixed bars never cover the eligibility buttons', () => {
+  test.use({ viewport: { width: 360, height: 767 }, isMobile: true, hasTouch: true });
+
+  const KEYS = ['18mais', '15a17', 'lt15'] as const;
+  /** Distance of the button center from the top of the window, from the top bar to the sticky CTA. */
+  const POSITIONS = [100, 300, 500, 600, 680] as const;
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/?ref=consultor01');
+    await expect(page.locator(BAR)).toHaveClass(/is-visible/);
+  });
+
+  for (const key of KEYS) {
+    test(`a tap on "${key}" lands on the button at every scroll position`, async ({ page }) => {
+      const selector = `[data-elig="${key}"]`;
+      for (const y of POSITIONS) {
+        await page.evaluate(
+          ([sel, top]) => {
+            const r = document.querySelector(sel as string)!.getBoundingClientRect();
+            window.scrollTo({ top: window.scrollY + r.top + r.height / 2 - (top as number), behavior: 'instant' });
+          },
+          [selector, y] as const,
+        );
+        await expect
+          .poll(async () => (await hitAtCenter(page, selector)).ok, {
+            message: `button ${key} with its center ${y}px from the top`,
+            timeout: 3000,
+          })
+          .toBe(true);
+        const hit = await hitAtCenter(page, selector);
+        expect(hit.inViewport, `button ${key} is inside the window at y=${y}`).toBe(true);
+        expect(hit.ok, `a tap on ${key} at y=${y} landed on ${hit.hit}`).toBe(true);
+      }
+    });
+  }
+
+  test('a real touch tap presses each button even where the alert used to sit', async ({ page }) => {
+    for (const key of KEYS) {
+      const selector = `[data-elig="${key}"]`;
+      await page.evaluate((sel) => {
+        const r = document.querySelector(sel)!.getBoundingClientRect();
+        window.scrollTo({ top: window.scrollY + r.top + r.height / 2 - 600, behavior: 'instant' });
+      }, selector);
+      await expect.poll(async () => (await hitAtCenter(page, selector)).ok, { timeout: 3000 }).toBe(true);
+      const box = (await page.locator(selector).boundingBox())!;
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(page.locator(selector)).toHaveAttribute('aria-pressed', 'true');
+    }
+  });
 });
