@@ -28,12 +28,25 @@ export async function fetchBackendPricing(ref: string | null): Promise<Record<st
   return payload;
 }
 
-function updateStructuredPrices(node: any, price: CommercialPrice | null): any {
-  if (Array.isArray(node)) return node.map(item => updateStructuredPrices(item, price));
+function rewritePriceText(text: string, price: CommercialPrice): string {
+  return text
+    .replace(/\d{1,2}x\s+(?:de\s+)?R\$\s*[\d.,]+/g, `${price.installments}x de ${formatBRL(price.perMonth)}`)
+    .replace(/R\$\s*[\d.,]+(?=\s*(?:no Pix|via Pix|à vista))/gi, formatBRL(price.pixTotal));
+}
+
+const quotesPrice = (value: unknown): boolean => typeof value === 'string' && /R\$\s*\d/.test(value);
+
+export function updateStructuredPrices(node: any, price: CommercialPrice | null): any {
+  if (typeof node === 'string') return price ? rewritePriceText(node, price) : node;
+  if (Array.isArray(node)) {
+    return node
+      .filter(item => price || !quotesPrice(item?.acceptedAnswer?.text))
+      .map(item => updateStructuredPrices(item, price));
+  }
   if (!node || typeof node !== 'object') return node;
   const output = { ...node };
   for (const [key, value] of Object.entries(output)) {
-    if (!price && key === 'offers') delete output[key];
+    if (!price && (key === 'offers' || quotesPrice(value))) delete output[key];
     else output[key] = updateStructuredPrices(value, price);
   }
   if (price && output['@type'] === 'AggregateOffer') {
@@ -58,7 +71,7 @@ export function rewritePricing(response: Response, payload: Record<string, unkno
     const description = element.getAttribute('content') || '';
     if (!/R\$|\d+x\b/.test(description)) return;
     element.setAttribute('content', price
-      ? description.replace(/\d{1,2}x\s+(?:de\s+)?R\$\s*[\d.,]+/g, card).replace(/R\$\s*[\d.,]+(?=\s*(?:no Pix|via Pix|à vista))/gi, formatBRL(price.pixTotal))
+      ? rewritePriceText(description, price)
       : 'Conheça o Supletivo Brasil e consulte as condições comerciais assim que estiverem disponíveis.');
   } });
   const savings = price && price.full - price.pixTotal > 0

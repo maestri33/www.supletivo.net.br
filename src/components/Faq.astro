@@ -16,13 +16,19 @@ import AccordionItem from './ui/AccordionItem.astro';
 
     <Accordion>
       {
-        faq.map((item, i) => (
-          <AccordionItem
-            question={item.q}
-            answer={item.a}
-            index={i}
-          />
-        ))
+        faq.map((item, i) =>
+          item.html ? (
+            <AccordionItem question={item.q} index={i}>
+              <p class="m-0" set:html={item.html} />
+            </AccordionItem>
+          ) : (
+            <AccordionItem
+              question={item.q}
+              answer={item.a}
+              index={i}
+            />
+          )
+        )
       }
     </Accordion>
   </div>
