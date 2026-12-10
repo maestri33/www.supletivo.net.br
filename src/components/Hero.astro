@@ -87,7 +87,7 @@ const chips = ['Certificado válido', 'No seu ritmo', 'Pelo celular'];
             <path
               d="M5 12.5l4.5 4.5L19 7.5"
               stroke="currentColor"
-              stroke-width="3"
+              stroke-width="2.2"
               stroke-linecap="round"
               stroke-linejoin="round"></path>
           </svg>
@@ -133,7 +133,7 @@ const chips = ['Certificado válido', 'No seu ritmo', 'Pelo celular'];
       <path
         d="M6 9.5l6 6 6-6"
         stroke="currentColor"
-        stroke-width="2.4"
+        stroke-width="2.2"
         stroke-linecap="round"
         stroke-linejoin="round"></path>
     </svg>
@@ -365,6 +365,13 @@ const chips = ['Certificado válido', 'No seu ritmo', 'Pelo celular'];
 
   .hero-line--ghost {
     opacity: 0.95;
+  }
+
+  /* At about 30px the 2.5px outline of the display font closes the counters and the circumflex of "Você" reads as a smudge. */
+  @media (max-width: 399px) {
+    .hero-line--ghost .ghost {
+      -webkit-text-stroke-width: 1.5px;
+    }
   }
 
   .w {

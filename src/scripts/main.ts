@@ -190,7 +190,8 @@ const sticky = document.querySelector<HTMLElement>('.sticky-cta');
 if (sticky && 'IntersectionObserver' in window) {
   const hero = document.querySelector('#hero');
   const inlineCtas = document.querySelectorAll('main a[data-cta]:not([data-cta="sticky"])');
-  const hideStickySections = document.querySelectorAll('#preco, footer, .site-footer');
+  // The eligibility widget counts as a decision section: the bar would cover the age buttons.
+  const hideStickySections = document.querySelectorAll('#preco, .elig-widget, footer, .site-footer');
 
   let pastHero = !hero;
   const ctasOnScreen = new Set<Element>();
@@ -309,22 +310,24 @@ document.addEventListener('click', (e) => {
   }
 });
 
-const precoSection = document.getElementById('preco');
 const floatingPromo = document.querySelector<HTMLElement>('[data-floating-promo]');
-if (precoSection && floatingPromo && 'IntersectionObserver' in window) {
+
+// Hide the floating promo alert while it would sit on top of content: the price,
+// the eligibility buttons and the footer text. The footer reserves no height for
+// the alert, so the alert has to leave the screen there.
+if (floatingPromo && 'IntersectionObserver' in window) {
+  const coveredOnScreen = new Set<Element>();
   const promoSectionObserver = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
-        if (entry.isIntersecting) {
-          floatingPromo.classList.add('hidden-by-section');
-        } else {
-          floatingPromo.classList.remove('hidden-by-section');
-        }
+        if (entry.isIntersecting) coveredOnScreen.add(entry.target);
+        else coveredOnScreen.delete(entry.target);
       }
+      floatingPromo.classList.toggle('hidden-by-section', coveredOnScreen.size > 0);
     },
     { threshold: 0.1 }
   );
-  promoSectionObserver.observe(precoSection);
+  document.querySelectorAll('#preco, .elig-widget, footer').forEach((el) => promoSectionObserver.observe(el));
 }
 
 // Esconde o alerta flutuante enquanto ele pode bloquear o CTA principal do Hero.
@@ -342,26 +345,18 @@ if (floatingPromo) {
     }
     floatingPromo.classList.toggle('hidden-by-hero', hide);
   };
-  updateHeroVisibility();
-  window.addEventListener('scroll', updateHeroVisibility, { passive: true });
-  window.addEventListener('resize', updateHeroVisibility, { passive: true });
-
-  // Reserva no rodapé a altura real do aviso (barra ou cartão, a partir de 900 px)
-  // para o fim da página não ficar escondido. Acompanha quebra de linha,
-  // redimensionamento, troca barra/cartão e o botão de fechar; vira 0 no mobile
-  // e quando o aviso está fechado. Não depende de :has().
-  const root = document.documentElement;
-  const syncPromoReserve = () => {
-    const cs = getComputedStyle(floatingPromo);
-    const open = window.innerWidth >= 900 && cs.display !== 'none' && floatingPromo.offsetHeight > 0;
-    const reserve = open ? Math.ceil(floatingPromo.offsetHeight + (parseFloat(cs.bottom) || 0)) : 0;
-    root.style.setProperty('--promo-reserve', `${reserve}px`);
+  // At most one layout read per frame, however many scroll events arrive.
+  let heroCheckQueued = false;
+  const queueHeroVisibility = () => {
+    if (heroCheckQueued) return;
+    heroCheckQueued = true;
+    requestAnimationFrame(() => {
+      heroCheckQueued = false;
+      updateHeroVisibility();
+    });
   };
-  syncPromoReserve();
-  window.addEventListener('resize', syncPromoReserve, { passive: true });
-  new MutationObserver(syncPromoReserve).observe(floatingPromo, { attributes: true, attributeFilter: ['class'] });
-  if ('ResizeObserver' in window) {
-    new ResizeObserver(syncPromoReserve).observe(floatingPromo);
-  }
+  updateHeroVisibility();
+  window.addEventListener('scroll', queueHeroVisibility, { passive: true });
+  window.addEventListener('resize', queueHeroVisibility, { passive: true });
 }
 

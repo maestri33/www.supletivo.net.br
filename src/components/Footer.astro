@@ -65,7 +65,7 @@ const waLabel = '(42) 9 8432-1915';
 
       <a class="to-top" href="#hero" aria-label="Voltar ao topo da página">
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M12 19V5m-6 6 6-6 6 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
+          <path d="M12 19V5m-6 6 6-6 6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path>
         </svg>
       </a>
     </div>
@@ -129,8 +129,7 @@ const waLabel = '(42) 9 8432-1915';
   .footer {
     background: var(--ink);
     color: var(--muted-on-dark);
-    /* --promo-reserve: altura real do aviso promocional fixo (main.ts), 0 sem ele */
-    padding-block: 3.6rem calc(2.6rem + var(--promo-reserve, 0px));
+    padding-block: 3.6rem 2.6rem;
     font-size: 0.86rem;
     /* faixa tricolor de alta precisão (3px) fechando a página */
     border-top: 3px solid transparent;
