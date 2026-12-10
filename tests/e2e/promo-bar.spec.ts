@@ -378,7 +378,7 @@ test.describe('mobile 360 x 767: fixed bars never cover the eligibility buttons'
     });
 
     test('Tab from the last footer control does not land on the hidden bar', async ({ page }) => {
-      // The bar follows the footer in the DOM and hides over it, so the next Tab stop used to be the hidden link.
+      // The bar follows the footer in the DOM and hides over it, so the hidden link would be the next Tab stop.
       await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
       await expect(page.locator(STICKY)).toHaveCSS('visibility', 'hidden');
       const lastFooterControl = await page.evaluate(() => {
