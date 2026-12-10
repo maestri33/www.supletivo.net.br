@@ -186,11 +186,11 @@ if (priceCard && !REDUCED && window.matchMedia('(pointer: fine)').matches) {
 }
 
 // Sticky CTA: exibido quando a rolagem ultrapassa o hero e nenhum CTA inline ou seção decisória está visível no viewport.
-// The eligibility widget counts as a decision section so the bar never covers the age buttons.
 const sticky = document.querySelector<HTMLElement>('.sticky-cta');
 if (sticky && 'IntersectionObserver' in window) {
   const hero = document.querySelector('#hero');
   const inlineCtas = document.querySelectorAll('main a[data-cta]:not([data-cta="sticky"])');
+  // The eligibility widget counts as a decision section: the bar would cover the age buttons.
   const hideStickySections = document.querySelectorAll('#preco, .elig-widget, footer, .site-footer');
 
   let pastHero = !hero;
@@ -313,8 +313,8 @@ document.addEventListener('click', (e) => {
 const floatingPromo = document.querySelector<HTMLElement>('[data-floating-promo]');
 
 // Hide the floating promo alert while it would sit on top of content: the price,
-// the eligibility buttons and the footer text. Hiding replaces the old reserved
-// footer height, so the end of the page needs no extra padding.
+// the eligibility buttons and the footer text. The footer reserves no height for
+// the alert, so the alert has to leave the screen there.
 if (floatingPromo && 'IntersectionObserver' in window) {
   const coveredOnScreen = new Set<Element>();
   const promoSectionObserver = new IntersectionObserver(

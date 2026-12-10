@@ -135,7 +135,7 @@ test.describe('the end of the page is never covered by the alert', () => {
 });
 
 test.describe('hide and show of the alert', () => {
-  test('it fades out instead of cutting when a covered section enters the screen', async ({ page }) => {
+  test('it fades out in steps when a covered section enters the screen', async ({ page }) => {
     await openWithPromo(page, 1425, 767);
     await scrollPastHero(page);
     const opacities = await page.evaluate(async () => {
@@ -151,6 +151,46 @@ test.describe('hide and show of the alert', () => {
     });
     expect(opacities.some((o) => o > 0.05 && o < 0.95), `opacity went 1 to 0 without a middle step: ${opacities.join(' ')}`).toBe(true);
     expect(opacities.at(-1)).toBe(0);
+  });
+
+  test('the alert stays hidden while one covered section is still on screen after another one left', async ({ page }) => {
+    // Tall window so that the price section and the footer are on screen together.
+    await openWithPromo(page, 1425, 2500);
+    const settle = () =>
+      page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 150)))),
+      );
+    const rects = () =>
+      page.evaluate(() => {
+        const preco = document.querySelector('#preco')!.getBoundingClientRect();
+        const footer = document.querySelector('footer.footer')!.getBoundingClientRect();
+        return { precoTop: preco.top, precoBottom: preco.bottom, footerTop: footer.top, height: window.innerHeight };
+      });
+
+    // Both sections on screen: price bottom 300px below the top of the window.
+    await page.evaluate(() => {
+      const bottom = document.querySelector('#preco')!.getBoundingClientRect().bottom + window.scrollY;
+      window.scrollTo({ top: bottom - 300, behavior: 'instant' });
+    });
+    await settle();
+    const both = await rects();
+    expect(both.precoBottom, JSON.stringify(both)).toBeGreaterThan(0);
+    expect(both.footerTop, JSON.stringify(both)).toBeLessThan(both.height);
+    await expect(page.locator(BAR)).toHaveClass(/hidden-by-section/);
+
+    // The price section leaves, the footer stays: the alert must stay hidden.
+    await page.evaluate(() => {
+      const bottom = document.querySelector('#preco')!.getBoundingClientRect().bottom + window.scrollY;
+      window.scrollTo({ top: bottom + 100, behavior: 'instant' });
+    });
+    await settle();
+    const footerOnly = await rects();
+    expect(footerOnly.precoBottom, JSON.stringify(footerOnly)).toBeLessThan(0);
+    expect(footerOnly.footerTop, JSON.stringify(footerOnly)).toBeLessThan(footerOnly.height);
+    await expect(page.locator(BAR)).toHaveClass(/hidden-by-section/);
+    await expect
+      .poll(async () => page.locator(BAR).evaluate((el) => getComputedStyle(el).visibility))
+      .toBe('hidden');
   });
 
   test('scroll events are coalesced into one hero layout read per frame', async ({ page }) => {
@@ -214,7 +254,7 @@ test.describe('faixa de 900 a 1099 px e mobile', () => {
     });
     expect(m.marginLeft).toBeGreaterThan(0);
     expect(m.marginLeft).toBeCloseTo(m.marginRight, 0);
-    // The sticky CTA hides at the footer, but without JS it stays: the footer must still clear it.
+    // The footer keeps padding at least as tall as the fixed bottom CTA, so its last line clears the bar.
     expect(m.footerPad).toBeGreaterThanOrEqual(m.stickyHeight);
   });
 });
@@ -278,7 +318,7 @@ test.describe('mobile 360 x 767: fixed bars never cover the eligibility buttons'
   test.use({ viewport: { width: 360, height: 767 }, isMobile: true, hasTouch: true });
 
   const KEYS = ['18mais', '15a17', 'lt15'] as const;
-  /** Distance of the button center from the top of the window, from the top bar to the sticky CTA. */
+  /** Distances of the button center from the top of the window, from just under the top bar to just above the sticky CTA. */
   const POSITIONS = [100, 300, 500, 600, 680] as const;
 
   test.beforeEach(async ({ page }) => {
@@ -310,7 +350,7 @@ test.describe('mobile 360 x 767: fixed bars never cover the eligibility buttons'
     });
   }
 
-  test('a real touch tap presses each button even where the alert used to sit', async ({ page }) => {
+  test('a real touch tap presses each button at the height where the alert card would sit', async ({ page }) => {
     for (const key of KEYS) {
       const selector = `[data-elig="${key}"]`;
       await page.evaluate((sel) => {
@@ -322,5 +362,92 @@ test.describe('mobile 360 x 767: fixed bars never cover the eligibility buttons'
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
       await expect(page.locator(selector)).toHaveAttribute('aria-pressed', 'true');
     }
+  });
+
+  test.describe('sticky CTA bar', () => {
+    const STICKY = '.sticky-cta';
+    const STICKY_LINK = '.sticky-cta a';
+
+    test('while hidden the link is out of the Tab order and the accessibility tree', async ({ page }) => {
+      // On load the visitor is still in the hero: the bar is hidden.
+      await expect(page.locator(STICKY)).not.toHaveClass(/visible/);
+      await expect(page.locator(STICKY)).toHaveCSS('visibility', 'hidden');
+      await expect(page.locator(STICKY).getByRole('link')).toHaveCount(0);
+      await page.locator(STICKY_LINK).evaluate((el: HTMLElement) => el.focus());
+      expect(await page.evaluate(() => document.activeElement === document.querySelector('.sticky-cta a'))).toBe(false);
+    });
+
+    test('Tab from the last footer control does not land on the hidden bar', async ({ page }) => {
+      // The bar follows the footer in the DOM and hides over it, so the next Tab stop used to be the hidden link.
+      await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+      await expect(page.locator(STICKY)).toHaveCSS('visibility', 'hidden');
+      const lastFooterControl = await page.evaluate(() => {
+        const link = document.querySelector('.sticky-cta a')!;
+        const controls = [...document.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input, select, textarea')].filter(
+          (el) => el !== link && !el.closest('.sticky-cta') && el.offsetParent !== null && !(link.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING),
+        );
+        const last = controls.at(-1)!;
+        last.focus();
+        return { tag: last.tagName, focused: document.activeElement === last };
+      });
+      expect(lastFooterControl.focused).toBe(true);
+      await page.keyboard.press('Tab');
+      expect(await page.evaluate(() => document.activeElement === document.querySelector('.sticky-cta a'))).toBe(false);
+    });
+
+    test('while visible the link is focusable and in the accessibility tree', async ({ page }) => {
+      await page.evaluate(() => {
+        const hero = document.getElementById('hero')!;
+        window.scrollTo({ top: hero.offsetTop + hero.offsetHeight + 500, behavior: 'instant' });
+      });
+      await expect(page.locator(STICKY)).toHaveClass(/visible/);
+      await expect(page.locator(STICKY)).toHaveCSS('visibility', 'visible');
+      await expect(page.locator(STICKY).getByRole('link')).toHaveCount(1);
+      await page.locator(STICKY_LINK).evaluate((el: HTMLElement) => el.focus());
+      expect(await page.evaluate(() => document.activeElement === document.querySelector('.sticky-cta a'))).toBe(true);
+    });
+
+    test('it is hidden again over the eligibility buttons, and then out of the Tab order', async ({ page }) => {
+      await page.evaluate(() => {
+        const hero = document.getElementById('hero')!;
+        window.scrollTo({ top: hero.offsetTop + hero.offsetHeight + 500, behavior: 'instant' });
+      });
+      await expect(page.locator(STICKY)).toHaveClass(/visible/);
+      await page.evaluate(() => document.querySelector('.elig-widget')!.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await expect(page.locator(STICKY)).not.toHaveClass(/visible/);
+      await expect(page.locator(STICKY)).toHaveCSS('visibility', 'hidden');
+      await expect(page.locator(STICKY).getByRole('link')).toHaveCount(0);
+    });
+
+    test('it fades out before visibility flips, and flips without delay when motion is reduced', async ({ page }) => {
+      const sample = () =>
+        page.evaluate(async () => {
+          const bar = document.querySelector<HTMLElement>('.sticky-cta')!;
+          const hero = document.getElementById('hero')!;
+          window.scrollTo({ top: hero.offsetTop + hero.offsetHeight + 500, behavior: 'instant' });
+          while (!bar.classList.contains('visible')) await new Promise((resolve) => requestAnimationFrame(resolve));
+          await new Promise((resolve) => setTimeout(resolve, 600));
+          bar.classList.remove('visible');
+          const seen: string[] = [];
+          const start = performance.now();
+          while (performance.now() - start < 700) {
+            const cs = getComputedStyle(bar);
+            seen.push(`${cs.visibility}:${Number(cs.opacity).toFixed(2)}`);
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+          }
+          return seen;
+        });
+
+      const withMotion = await sample();
+      expect(withMotion.some((v) => v.startsWith('visible:') && v !== 'visible:1.00' && v !== 'visible:0.00'), withMotion.join(' ')).toBe(true);
+      expect(withMotion.at(-1)).toBe('hidden:0.00');
+
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.reload();
+      const reduced = await sample();
+      // The global reduced-motion rule shortens transitions to about 0.01 ms, so a frame or two may pass; the 0.35 s delay must not.
+      expect(reduced.findIndex((v) => v.startsWith('hidden:')), reduced.join(' ')).toBeLessThan(5);
+      expect(reduced.some((v) => v !== 'visible:1.00' && v !== 'hidden:0.00'), reduced.join(' ')).toBe(false);
+    });
   });
 });

@@ -1,7 +1,7 @@
 ---
 /**
- * CTA flutuante (sticky bottom bar, mobile). Aparece após o hero via JS;
- * sem JS fica sempre visível (progressive enhancement).
+ * Floating CTA (sticky bottom bar, mobile). It starts hidden, also without JS,
+ * and main.ts adds .visible once the visitor is past the hero.
  */
 import { APP_URL, CTA_LABEL } from '../config';
 import { cardLineShort } from '../data/price';
@@ -58,17 +58,34 @@ import { cardLineShort } from '../data/price';
     }
   }
 
+  /* visibility keeps the hidden link out of Tab order and the accessibility tree. */
   .sticky-cta {
     transform: translateY(110%);
     opacity: 0;
-    transition:
-      transform 0.35s var(--ease-out),
-      opacity 0.3s var(--ease-out);
+    visibility: hidden;
   }
 
   .sticky-cta.visible {
     transform: none;
     opacity: 1;
+    visibility: visible;
+  }
+
+  /* Hiding flips visibility after the fade; showing flips it at once. Without motion both are instant. */
+  @media (prefers-reduced-motion: no-preference) {
+    .sticky-cta {
+      transition:
+        transform 0.35s var(--ease-out),
+        opacity 0.3s var(--ease-out),
+        visibility 0s linear 0.35s;
+    }
+
+    .sticky-cta.visible {
+      transition:
+        transform 0.35s var(--ease-out),
+        opacity 0.3s var(--ease-out),
+        visibility 0s;
+    }
   }
 
   .sticky-inner {

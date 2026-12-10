@@ -41,10 +41,10 @@
   }
 
   /*
-   * The entry animation has no "forwards" fill: with it the animation kept
-   * holding opacity and transform, so the fade never ran. The transition sits
-   * on the base rule so it plays both ways; visibility flips after the fade,
-   * which also takes the hidden alert out of keyboard focus.
+   * The entry animation has no "forwards" fill: a filled animation holds opacity and
+   * transform and would block the fade. The transition sits on the base rule so it
+   * plays both ways; visibility flips after the fade, which also takes the hidden
+   * alert out of keyboard focus. Without motion the alert flips instantly.
    */
   @media (prefers-reduced-motion: no-preference) {
     .floating-promo-alert {
