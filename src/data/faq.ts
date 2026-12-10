@@ -8,7 +8,11 @@ import { cardLine, pixBRL } from './price';
 export interface FaqItem {
   q: string;
   a: string;
+  html?: string;
 }
+
+const paymentAnswer = (card: string, pix: string) =>
+  `Você pode pagar em ${card} no cartão de crédito ou ${pix} à vista no Pix. A escolha é feita na matrícula, dentro do app.`;
 
 export const faq: FaqItem[] = [
   {
@@ -17,7 +21,11 @@ export const faq: FaqItem[] = [
   },
   {
     q: 'Quais são as formas de pagamento?',
-    a: `Você pode pagar em ${cardLine} no cartão de crédito ou ${pixBRL} à vista no Pix. A escolha é feita na matrícula, dentro do app.`,
+    a: paymentAnswer(cardLine, pixBRL),
+    html: paymentAnswer(
+      `<span data-price-card-line>${cardLine}</span>`,
+      `<span data-price-pix-val>${pixBRL}</span>`,
+    ),
   },
   {
     q: 'O certificado serve para faculdade, concurso e CNH?',
