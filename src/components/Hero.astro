@@ -8,7 +8,7 @@
 import CtaButton from './CtaButton.astro';
 import DiplomaFlag from './DiplomaFlag.astro';
 import Marquee from './Marquee.astro';
-import { cardLine, pixBRL } from '../data/price';
+import { cardLine, pixBRL, unavailablePaymentMicrocopy } from '../data/price';
 
 const LINE_1 = 'Você parou.';
 const LINE_2_A = 'Mas não';
@@ -98,7 +98,7 @@ const chips = ['Certificado válido', 'No seu ritmo', 'Pelo celular'];
 
     <div class="hero-cta anim-up" style="--i: 9">
       <CtaButton position="hero" class="btn-xl" />
-      <p class="microcopy">
+      <p class="microcopy" data-price-unavailable={unavailablePaymentMicrocopy}>
         <strong data-price-card-line>{cardLine}</strong> ou <span data-price-pix-val>{pixBRL}</span> no Pix · Sem mensalidades
       </p>
       <div class="hero-trust-trio">

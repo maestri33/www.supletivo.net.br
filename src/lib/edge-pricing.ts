@@ -83,7 +83,11 @@ export function rewritePricing(response: Response, payload: Record<string, unkno
     if (!classes.includes('hidden')) classes.push('hidden');
     element.setAttribute('class', classes.join(' '));
   } });
-  const replace = (selector: string, text: string) => rewriter.on(selector, { element: element => element.setInnerContent(text, { html: true }) });
+  // With no quote, a block marked data-price-unavailable is swapped whole (see below), so its hooks are left alone.
+  const replace = (selector: string, text: string) => rewriter.on(selector, { element(element) {
+    if (!price && element.getAttribute('data-price-unavailable') !== null) return;
+    element.setInnerContent(text, { html: true });
+  } });
   replace('[data-price-card-line]', card);
   replace('[data-price-card-line-short], .sticky-price strong', price ? `${price.installments}x ${month}` : unavailable);
   replace('[data-price-pix-val]', price ? formatBRL(price.pixTotal) : unavailable);
@@ -98,6 +102,13 @@ export function rewritePricing(response: Response, payload: Record<string, unkno
     replace('[data-promoter-name]', price.promoterName);
   }
   replace('#pricing-title', 'Invista no seu futuro com segurança.');
+  // A price hook sits inside a sentence, so the placeholder alone breaks it. A block that holds a price sentence
+  // carries the whole sentence to show with no quote, or an empty value to be hidden.
+  if (!price) rewriter.on('[data-price-unavailable]', { element(element) {
+    const sentence = element.getAttribute('data-price-unavailable');
+    element.setInnerContent(sentence || '');
+    if (!sentence) element.setAttribute('hidden', '');
+  } });
   rewriter.on('body', { element(element) {
     element.setAttribute('data-pricing-state', price ? 'available' : 'unavailable');
     if (payload) element.append(`<script id="sb-pricing" type="application/json">${JSON.stringify(payload).replace(/</g, '\\u003c')}</script>`, { html: true });

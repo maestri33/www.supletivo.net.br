@@ -3,7 +3,7 @@
  * Regras de copy: sem nome de instituição parceira, sem números de prova social.
  * Ordem: maiores objeções primeiro (medo de golpe e dinheiro).
  */
-import { cardLine, pixBRL } from './price';
+import { cardLine, pixBRL, unavailablePaymentSentence } from './price';
 
 export interface FaqItem {
   q: string;
@@ -11,8 +11,9 @@ export interface FaqItem {
   html?: string;
 }
 
-const paymentAnswer = (card: string, pix: string) =>
-  `Você pode pagar em ${card} no cartão de crédito ou ${pix} à vista no Pix. A escolha é feita na matrícula, dentro do app.`;
+const paymentSentence = (card: string, pix: string) =>
+  `Você pode pagar em ${card} no cartão de crédito ou ${pix} à vista no Pix.`;
+const paymentChoice = 'A escolha é feita na matrícula, dentro do app.';
 
 export const faq: FaqItem[] = [
   {
@@ -21,11 +22,11 @@ export const faq: FaqItem[] = [
   },
   {
     q: 'Quais são as formas de pagamento?',
-    a: paymentAnswer(cardLine, pixBRL),
-    html: paymentAnswer(
+    a: `${paymentSentence(cardLine, pixBRL)} ${paymentChoice}`,
+    html: `<span data-price-unavailable="${unavailablePaymentSentence}">${paymentSentence(
       `<span data-price-card-line>${cardLine}</span>`,
       `<span data-price-pix-val>${pixBRL}</span>`,
-    ),
+    )}</span> ${paymentChoice}`,
   },
   {
     q: 'O certificado serve para faculdade, concurso e CNH?',
