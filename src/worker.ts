@@ -1,7 +1,10 @@
-import { fetchBackendPricing, referralFromRequest, rewritePricing } from './lib/edge-pricing';
+import { fetchBackendPricing, referralFromRequest, rewritePricedText, rewritePricing } from './lib/edge-pricing';
 import { buildAttributionCookies, parseAttributionParams, UUID_REGEX, REF_SLUG_REGEX } from './lib/attribution-cookies';
 
 export { buildAttributionCookies, parseAttributionParams };
+
+/** Static text files that quote the offer; they get the live quote like the HTML pages. */
+const PRICED_TEXT_PATHS = new Set(['/llms.txt', '/llms-full.txt']);
 
 export interface Env {
   ASSETS: {
@@ -101,7 +104,7 @@ export default {
       headers.set('Cache-Control', 'public, max-age=31536000, immutable');
     } else if (pathname.startsWith('/images/') || pathname.match(/\.(png|jpg|jpeg|webp|svg|ico)$/i)) {
       headers.set('Cache-Control', 'public, max-age=2592000, stale-while-revalidate=86400');
-    } else if (contentType.includes('text/html')) {
+    } else if (contentType.includes('text/html') || PRICED_TEXT_PATHS.has(pathname)) {
       headers.set('Cache-Control', 'private, no-cache, must-revalidate');
       headers.delete('ETag');
       headers.delete('Content-Length');
@@ -134,12 +137,18 @@ export default {
       statusText: response.statusText,
       headers,
     });
-    if (response.ok && contentType.includes('text/html')) {
+    const isHtml = contentType.includes('text/html');
+    if (response.ok && (isHtml || PRICED_TEXT_PATHS.has(pathname))) {
       const pricing = await fetchBackendPricing(ref).catch((error: unknown) => {
         console.warn('Canonical pricing unavailable:', error instanceof Error ? error.message : 'unknown transport error');
         return null;
       });
-      return rewritePricing(result, pricing, ref);
+      if (isHtml) return rewritePricing(result, pricing, ref);
+      return new Response(rewritePricedText(await result.text(), pricing, ref), {
+        status: result.status,
+        statusText: result.statusText,
+        headers,
+      });
     }
     return result;
   },

@@ -59,6 +59,32 @@ export function updateStructuredPrices(node: any, price: CommercialPrice | null)
   return output;
 }
 
+const UNAVAILABLE = 'Condições temporariamente indisponíveis';
+
+function rewritePricedLine(line: string, price: CommercialPrice): string {
+  return rewritePriceText(line, price)
+    .replace(/\d{1,2} parcelas de R\$\s*[\d.,]+/g, `${price.installments} parcelas de ${formatBRL(price.perMonth)}`)
+    .replace(/(total(?::| de)\s*)R\$\s*[\d.,]+/g, `$1${formatBRL(price.cardTotal)}`)
+    .replace(/(economia de\s*)R\$\s*[\d.,]+/g, `$1${formatBRL(Math.max(0, price.full - price.pixTotal))}`)
+    .replace(/(âncora de\s*)R\$\s*[\d.,]+/g, `$1${formatBRL(price.full)}`);
+}
+
+/**
+ * Plain-text version of the price rewrite, for the static files that describe the offer to AI assistants.
+ * The file text holds the build-time default, so every amount is taken from the live quote. With no quote, a
+ * line that quotes an amount keeps only its list label and says the conditions are unavailable, so the file
+ * carries no monetary amount, as the structured data in HTML does.
+ */
+export function rewritePricedText(text: string, payload: Record<string, unknown> | null, ref: string | null): string {
+  const price = payload ? parseCommercialPrice(payload, Boolean(ref)) : null;
+  return text.split('\n').map(line => {
+    if (!/R\$\s*\d/.test(line)) return line;
+    if (price) return rewritePricedLine(line, price);
+    const label = line.match(/^\s*-\s+(?:\*\*[^*$]+\*\*|[^:*$]+):\s*/)?.[0] ?? '';
+    return `${label}${UNAVAILABLE}.${line.endsWith('\r') ? '\r' : ''}`;
+  }).join('\n');
+}
+
 /** Rewrite every monetary display from the same live backend quote, including no-JS HTML. */
 export function rewritePricing(response: Response, payload: Record<string, unknown> | null, ref: string | null): Response {
   if (typeof HTMLRewriter === 'undefined') return response;
