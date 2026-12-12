@@ -53,7 +53,7 @@ export function updateStructuredPrices(node: any, price: CommercialPrice | null)
   if (!node || typeof node !== 'object') return node;
   const output = { ...node };
   for (const [key, value] of Object.entries(output)) {
-    // Course and Article need a description, so one that quotes a price is replaced instead of dropped.
+    // A description that quotes a price is replaced instead of dropped, so the node keeps a description.
     if (!price && key === 'description' && quotesPrice(value)) output[key] = NO_QUOTE_DESCRIPTION;
     else if (!price && (key === 'offers' || quotesPrice(value))) delete output[key];
     else output[key] = updateStructuredPrices(value, price);
