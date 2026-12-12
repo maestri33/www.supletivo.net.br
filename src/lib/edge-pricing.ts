@@ -28,13 +28,20 @@ export async function fetchBackendPricing(ref: string | null): Promise<Record<st
   return payload;
 }
 
+// A pt-BR amount such as "R$ 1.615,00". It stops at the last digit, so a period that ends the sentence stays.
+const AMOUNT = String.raw`R\$\s*\d+(?:\.\d{3})*(?:,\d+)?`;
+
 function rewritePriceText(text: string, price: CommercialPrice): string {
   return text
-    .replace(/\d{1,2}x\s+(?:de\s+)?R\$\s*[\d.,]+/g, `${price.installments}x de ${formatBRL(price.perMonth)}`)
-    .replace(/R\$\s*[\d.,]+(?=\s*(?:no Pix|via Pix|à vista))/gi, formatBRL(price.pixTotal));
+    .replace(new RegExp(String.raw`\d{1,2}x\s+(?:de\s+)?${AMOUNT}`, 'g'), `${price.installments}x de ${formatBRL(price.perMonth)}`)
+    // A savings amount ("economiza R$ 616 no Pix") is not the Pix total, so it is left alone.
+    .replace(new RegExp(String.raw`(?<!(?:economiza|economia de)\s+)${AMOUNT}(?=\s*(?:no Pix|via Pix|à vista))`, 'gi'), formatBRL(price.pixTotal));
 }
 
 const quotesPrice = (value: unknown): boolean => typeof value === 'string' && /R\$\s*\d/.test(value);
+
+/** Text that replaces a description quoting a price when there is no quote, so the description is never empty. */
+export const NO_QUOTE_DESCRIPTION = 'Conheça o Supletivo Brasil e consulte as condições comerciais assim que estiverem disponíveis.';
 
 export function updateStructuredPrices(node: any, price: CommercialPrice | null): any {
   if (typeof node === 'string') return price ? rewritePriceText(node, price) : node;
@@ -46,7 +53,9 @@ export function updateStructuredPrices(node: any, price: CommercialPrice | null)
   if (!node || typeof node !== 'object') return node;
   const output = { ...node };
   for (const [key, value] of Object.entries(output)) {
-    if (!price && (key === 'offers' || quotesPrice(value))) delete output[key];
+    // Course and Article need a description, so one that quotes a price is replaced instead of dropped.
+    if (!price && key === 'description' && quotesPrice(value)) output[key] = NO_QUOTE_DESCRIPTION;
+    else if (!price && (key === 'offers' || quotesPrice(value))) delete output[key];
     else output[key] = updateStructuredPrices(value, price);
   }
   if (price && output['@type'] === 'AggregateOffer') {
@@ -63,10 +72,10 @@ const UNAVAILABLE = 'Condições temporariamente indisponíveis';
 
 function rewritePricedLine(line: string, price: CommercialPrice): string {
   return rewritePriceText(line, price)
-    .replace(/\d{1,2} parcelas de R\$\s*[\d.,]+/g, `${price.installments} parcelas de ${formatBRL(price.perMonth)}`)
-    .replace(/(total(?::| de)\s*)R\$\s*[\d.,]+/g, `$1${formatBRL(price.cardTotal)}`)
-    .replace(/(economia de\s*)R\$\s*[\d.,]+/g, `$1${formatBRL(Math.max(0, price.full - price.pixTotal))}`)
-    .replace(/(âncora de\s*)R\$\s*[\d.,]+/g, `$1${formatBRL(price.full)}`);
+    .replace(new RegExp(String.raw`\d{1,2} parcelas de ${AMOUNT}`, 'g'), `${price.installments} parcelas de ${formatBRL(price.perMonth)}`)
+    .replace(new RegExp(String.raw`(total(?::| de)\s*)${AMOUNT}`, 'g'), `$1${formatBRL(price.cardTotal)}`)
+    .replace(new RegExp(String.raw`(economia de\s*)${AMOUNT}`, 'g'), `$1${formatBRL(Math.max(0, price.full - price.pixTotal))}`)
+    .replace(new RegExp(String.raw`(âncora de\s*)${AMOUNT}`, 'g'), `$1${formatBRL(price.full)}`);
 }
 
 /**
@@ -98,7 +107,7 @@ export function rewritePricing(response: Response, payload: Record<string, unkno
     if (!/R\$|\d+x\b/.test(description)) return;
     element.setAttribute('content', price
       ? rewritePriceText(description, price)
-      : 'Conheça o Supletivo Brasil e consulte as condições comerciais assim que estiverem disponíveis.');
+      : NO_QUOTE_DESCRIPTION);
   } });
   const savings = price && price.full - price.pixTotal > 0
     ? price.full - price.pixTotal
@@ -110,9 +119,9 @@ export function rewritePricing(response: Response, payload: Record<string, unkno
     element.setAttribute('class', classes.join(' '));
   } });
   // With no quote, a block marked data-price-unavailable is swapped whole (see below), so its hooks are left alone.
-  const replace = (selector: string, text: string) => rewriter.on(selector, { element(element) {
+  const replace = (selector: string, text: string, html = true) => rewriter.on(selector, { element(element) {
     if (!price && element.getAttribute('data-price-unavailable') !== null) return;
-    element.setInnerContent(text, { html: true });
+    element.setInnerContent(text, { html });
   } });
   replace('[data-price-card-line]', card);
   replace('[data-price-card-line-short], .sticky-price strong', price ? `${price.installments}x ${month}` : unavailable);
@@ -125,7 +134,8 @@ export function rewritePricing(response: Response, payload: Record<string, unkno
   replace('[data-price-save-line]', price && savings > 0 ? `— você economiza <span data-price-savings>${formatBRL(savings)}</span> no Pix` : '');
   replace('[data-price-savings]', savings > 0 ? formatBRL(savings) : '');
   if (price?.promoterName) {
-    replace('[data-promoter-name]', price.promoterName);
+    // The name comes from the backend, so it is written as text, never parsed as HTML.
+    replace('[data-promoter-name]', price.promoterName, false);
   }
   replace('#pricing-title', 'Invista no seu futuro com segurança.');
   // A price hook sits inside a sentence, so the placeholder alone breaks it. A block that holds a price sentence
