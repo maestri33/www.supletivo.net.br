@@ -4,7 +4,7 @@
  */
 import ContentPage from '../layouts/ContentPage.astro';
 import CtaButton from '../components/CtaButton.astro';
-import { cardLine, pixBRL, cardTotalBRL } from '../data/price';
+import { cardLine, pixBRL, cardTotalBRL, unavailablePaymentSentence } from '../data/price';
 
 const title = 'EJA a Distância: conclua o Fundamental e o Médio online | Supletivo Brasil';
 const description =
@@ -92,7 +92,7 @@ const schema = {
   </p>
 
   <h2>Quanto custa</h2>
-  <p>
+  <p data-price-unavailable={unavailablePaymentSentence}>
     O investimento é de <strong><span data-price-card-line>{cardLine}</span> no cartão</strong> (total de <span data-price-card-total>{cardTotalBRL}</span>) ou{' '}
     <strong><span data-price-pix-val>{pixBRL}</span> à vista no Pix com desconto</strong>, cobrindo a jornada até a
     certificação.

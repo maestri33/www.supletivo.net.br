@@ -29,11 +29,11 @@ const priceChars = perMonthBRL.split('');
       <!-- Carimbo Grande Físico com Cores Fortes -->
       <div class="card-stamp hidden" data-card-stamp data-tilt-sublayer="55" aria-hidden="true"></div>
 
-      <p class="price-old" data-price-old data-tilt-sublayer="20">
+      <p class="price-old" data-price-old data-price-unavailable="" data-tilt-sublayer="20">
         de <s><span data-price-old-val>{fullBRL}</span></s>
       </p>
 
-      <p class="price-main" data-tilt-sublayer="50">
+      <p class="price-main" data-price-unavailable="Condições temporariamente indisponíveis." data-tilt-sublayer="50">
         <span class="price-x">por</span>
         <strong class="price-value">
           <span class="sr-only" data-price-sr>{perMonthBRL} por mês</span>
@@ -48,7 +48,7 @@ const priceChars = perMonthBRL.split('');
 
       <p class="price-mode-line" data-price-mode-line data-tilt-sublayer="25">em {PRICE.installments}x de {perMonthBRL} sem juros no cartão (total {cardTotalBRL})</p>
 
-      <p class="price-alt" data-tilt-sublayer="30">
+      <p class="price-alt" data-price-unavailable="" data-tilt-sublayer="30">
         ou <strong data-price-pix-val>{pixBRL}</strong> à vista no Pix{' '}
         <span class="price-save" data-price-save-line>— você economiza <span data-price-savings>{savingsBRL}</span> no Pix</span>
       </p>

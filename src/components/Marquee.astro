@@ -30,6 +30,7 @@ const halfItems = [...items, ...items];
         <li
           aria-hidden={i >= items.length ? 'true' : undefined}
           data-price-card-line={i % items.length === priceIndex ? true : undefined}
+          data-price-unavailable={i % items.length === priceIndex ? '' : undefined}
         >
           {item}
         </li>
@@ -37,7 +38,10 @@ const halfItems = [...items, ...items];
     </ul>
     <ul aria-hidden="true">
       {halfItems.map((item, i) => (
-        <li data-price-card-line={i % items.length === priceIndex ? true : undefined}>
+        <li
+          data-price-card-line={i % items.length === priceIndex ? true : undefined}
+          data-price-unavailable={i % items.length === priceIndex ? '' : undefined}
+        >
           {item}
         </li>
       ))}

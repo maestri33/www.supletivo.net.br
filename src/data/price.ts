@@ -65,5 +65,13 @@ export const promoCardLine = `${PROMO_PRICE.installments}x de ${promoPerMonthBRL
 export const cardLine = `${PRICE.installments}x de ${perMonthBRL}`;
 /** "12x R$ 159,90" (versão curta, sticky) */
 export const cardLineShort = `${PRICE.installments}x ${perMonthBRL}`;
+/**
+ * Shown by the Worker instead of a price sentence when no live quote is available (data-price-unavailable),
+ * so a visitor reads a whole sentence that quotes no amount.
+ */
+export const unavailablePaymentSentence =
+  'Você pode pagar no cartão de crédito ou à vista no Pix. Os valores não carregaram agora; recarregue a página para vê-los.';
+/** Short form of the same, for the one-line microcopy under a call to action. */
+export const unavailablePaymentMicrocopy = 'No cartão ou no Pix · Sem mensalidades';
 /** "Menos de R$ 200" — teto de marketing arredondando a parcela pra cima */
 export const underPerMonthBRL = brl(Math.ceil(PRICE.perMonth / 100) * 100);
