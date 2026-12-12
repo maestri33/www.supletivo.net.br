@@ -2,7 +2,7 @@
  * E2E dos critérios de aceite: fluxos de ref, eventos do dataLayer,
  * elegibilidade e acessibilidade (axe).
  */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import AxeBuilder from '@axe-core/playwright';
 
 test.describe('atribuição de afiliados (ref)', () => {
