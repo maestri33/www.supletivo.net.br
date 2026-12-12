@@ -220,25 +220,86 @@ test.describe('Captura Inteligente de Alunos (LeadCaptureModal)', () => {
       return calls;
     }
 
-    test('HTTP 500: mostra a mensagem de nova tentativa no e-mail e não redireciona', async ({ page }) => {
+    test('HTTP 500: mostra a mensagem de nova tentativa no alerta e não redireciona', async ({ page }) => {
       const calls = await routeLeads(page, (route) =>
         route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Internal Server Error' }) })
       );
       await submitUpToEmail(page);
 
-      await expect(page.locator('#email-hint')).toHaveText(GENERIC_ERROR);
-      await expect(page.locator('#email-hint')).toHaveAttribute('role', 'alert');
-      await expect(page.locator('#email-wrapper')).toHaveClass(/invalid/);
-      await expect(page.locator('#lead-modal-title')).not.toContainText('Redirecionando');
+      const alert = page.locator('#lead-form-alert');
+      await expect(alert).toBeVisible();
+      await expect(alert).toHaveText(GENERIC_ERROR);
+      await expect(alert).toHaveAttribute('role', 'alert');
+      await expect(page.locator('#lead-modal-title')).toContainText('qual e-mail');
       await expectNoRedirect(page);
       expect(calls).toHaveLength(1);
+
+      // Typing again hides the alert.
+      await page.locator('#lead-input-email').fill('aluno.teste2@gmail.com');
+      await expect(alert).toBeHidden();
+    });
+
+    test('HTTP 500 atrasado com clique no telefone: alerta visível na etapa do telefone', async ({ page }) => {
+      let releaseAnswer = () => {};
+      const answerReleased = new Promise<void>((resolve) => { releaseAnswer = resolve; });
+      let requestSeen = () => {};
+      const requestArrived = new Promise<void>((resolve) => { requestSeen = resolve; });
+      await routeLeads(page, async (route) => {
+        requestSeen();
+        await answerReleased;
+        await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Internal Server Error' }) });
+      });
+      await submitUpToEmail(page);
+
+      await requestArrived;
+      await page.locator('#chip-phone').click();
+      await expect(page.locator('#lead-input-phone')).toBeVisible();
+      const phoneTitle = await page.locator('#lead-modal-title').textContent();
+      releaseAnswer();
+
+      const alert = page.locator('#lead-form-alert');
+      await expect(alert).toBeVisible();
+      await expect(alert).toHaveText(GENERIC_ERROR);
+      await expect(page.locator('#lead-input-phone')).toBeVisible();
+      await expect(page.locator('#lead-input-email')).toBeHidden();
+      await expect(page.locator('#lead-modal-title')).toHaveText(phoneTitle ?? '');
+      await expect(page.locator('#lead-modal-title')).not.toContainText('e-mail');
+      await expectNoRedirect(page);
+    });
+
+    test('HTTP 400 com mensagem interna: mostra só o aviso genérico', async ({ page }) => {
+      const internal = 'D1_ERROR: no such table: users: SQLITE_ERROR';
+      await routeLeads(page, (route) =>
+        route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: internal }) })
+      );
+      await submitUpToEmail(page);
+
+      await expect(page.locator('#lead-form-alert')).toHaveText(GENERIC_ERROR);
+      await expect(page.locator('#lead-capture-modal')).not.toContainText('D1_ERROR');
+      await expectNoRedirect(page);
+    });
+
+    test('HTTP 409 de e-mail em uso: mostra a mensagem da API no e-mail', async ({ page }) => {
+      await routeLeads(page, (route) =>
+        route.fulfill({
+          status: 409,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'Este e-mail já está cadastrado em outra conta.', code: 'EMAIL_CONFLICT' }),
+        })
+      );
+      await submitUpToEmail(page);
+
+      await expect(page.locator('#email-hint')).toHaveText('Este e-mail já está cadastrado em outra conta.');
+      await expect(page.locator('#email-wrapper')).toHaveClass(/invalid/);
+      await expect(page.locator('#lead-form-alert')).toBeHidden();
+      await expectNoRedirect(page);
     });
 
     test('falha de rede: mostra a mensagem de nova tentativa e não redireciona', async ({ page }) => {
       await routeLeads(page, (route) => route.abort('failed'));
       await submitUpToEmail(page);
 
-      await expect(page.locator('#email-hint')).toHaveText(GENERIC_ERROR);
+      await expect(page.locator('#lead-form-alert')).toHaveText(GENERIC_ERROR);
       await expectNoRedirect(page);
     });
 
@@ -264,7 +325,7 @@ test.describe('Captura Inteligente de Alunos (LeadCaptureModal)', () => {
       );
       await submitUpToEmail(page);
 
-      await expect(page.locator('#email-hint')).toHaveText(
+      await expect(page.locator('#lead-form-alert')).toHaveText(
         'Muitas tentativas em sequência. Aguarde alguns minutos e tente novamente.'
       );
       await expectNoRedirect(page);
