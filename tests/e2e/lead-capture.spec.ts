@@ -8,9 +8,10 @@ test.describe('Captura Inteligente de Alunos (LeadCaptureModal)', () => {
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
-          found: false,
-          registered: false,
-          is_valid: true,
+          exists: false,
+          otp_sent: false,
+          whatsapp: true,
+          masked_phone: '(11) 9****-4321',
         }),
       });
     });
@@ -100,12 +101,11 @@ test.describe('Captura Inteligente de Alunos (LeadCaptureModal)', () => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({
-          found: false,
-          created: true,
-          registered: true,
-          external_id: 'usr_new_v1_001',
-        }),
+        body: JSON.stringify(
+          checkPayloads.at(-1)?.cpf
+            ? { exists: false, otp_sent: false, whatsapp: false, masked_phone: null }
+            : { exists: false, otp_sent: false, whatsapp: true, masked_phone: '(11) 9****-4321' },
+        ),
       });
     });
     await page.route('**/v1/leads', async (route) => {
@@ -397,11 +397,12 @@ test.describe('Captura Inteligente de Alunos (LeadCaptureModal)', () => {
           status: 200,
           contentType: 'application/json',
           body: JSON.stringify({
-            found: true,
-            registered: true,
+            exists: true,
             otp_sent: true,
-            external_id: 'usr_phone_existing_999',
-            roles: ['lead'],
+            otp_wait: null,
+            masked_phone: '(11) 9****-0001',
+            masked_email: null,
+            channels: { whatsapp: true, email: false },
           }),
         });
       } else {
@@ -418,15 +419,64 @@ test.describe('Captura Inteligente de Alunos (LeadCaptureModal)', () => {
     // Insere telefone existente
     await phoneInput.fill('11999990001');
 
+    const title = await page.waitForFunction(
+      () => {
+        const text = document.querySelector('#lead-modal-title')?.textContent ?? '';
+        return text.includes('Redirecionando') ? text : null;
+      },
+      null,
+      { polling: 'raf', timeout: 4000 },
+    );
+    expect(await title.jsonValue()).toContain('enviamos seu código no WhatsApp');
+
     // Deve redirecionar direto para /autenticacao/otp sem exibir CPF nem e-mail
     await page.waitForURL(/autenticacao\/otp/, { timeout: 4000 });
-    const currentUrl = page.url();
-    expect(currentUrl).toContain('id=usr_phone_existing_999');
-    expect(currentUrl).toContain('tel=11999990001');
+    const currentUrl = new URL(page.url());
+    expect(currentUrl.searchParams.get('tel')).toBe('11999990001');
+    expect(currentUrl.searchParams.has('id')).toBe(false);
 
     // Certifica que campos de CPF e e-mail permaneceram ocultos
     await expect(page.locator('#step-cpf')).toBeHidden();
     await expect(page.locator('#step-email')).toBeHidden();
+  });
+
+  test('telefone existente sem código novo (otp_wait) redireciona para OTP sem dizer que enviou', async ({ page }) => {
+    await page.route('**/v1/auth/check', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          exists: true,
+          otp_sent: false,
+          otp_wait: 42,
+          masked_phone: '(11) 9****-0002',
+          masked_email: null,
+          channels: { whatsapp: false, email: false },
+        }),
+      });
+    });
+
+    await page.goto('/');
+    await page.locator('a[data-cta="hero"]').click();
+    await page.locator('#lead-input-phone').fill('11999990002');
+
+    const title = await page.waitForFunction(
+      () => {
+        const text = document.querySelector('#lead-modal-title')?.textContent ?? '';
+        return text.includes('Redirecionando') ? text : null;
+      },
+      null,
+      { polling: 'raf', timeout: 4000 },
+    );
+    const titleText = await title.jsonValue();
+    expect(titleText).toContain('Localizamos seu cadastro');
+    expect(titleText).not.toContain('enviamos');
+
+    await page.waitForURL(/autenticacao\/otp/, { timeout: 4000 });
+    const currentUrl = new URL(page.url());
+    expect(currentUrl.searchParams.get('tel')).toBe('11999990002');
+    expect(currentUrl.searchParams.has('id')).toBe(false);
+    await expect(page.locator('#step-cpf')).toBeHidden();
   });
 
   test('CPF existente com telefone diferente exibe aviso com auto-redirect sem botões', async ({ page }) => {
@@ -438,18 +488,19 @@ test.describe('Captura Inteligente de Alunos (LeadCaptureModal)', () => {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ found: false, created: false }),
+          body: JSON.stringify({ exists: false, otp_sent: false, whatsapp: true, masked_phone: '(11) 9****-4321' }),
         });
       } else if (postData?.cpf === '52998224725') {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
           body: JSON.stringify({
-            found: true,
-            registered: true,
+            exists: true,
             otp_sent: true,
-            masked_phone: '(11) •••••-9999',
-            external_id: 'usr_cpf_other_phone',
+            otp_wait: null,
+            masked_phone: '(11) 9****-9999',
+            masked_email: null,
+            channels: { whatsapp: true, email: false },
           }),
         });
       } else {
@@ -471,11 +522,15 @@ test.describe('Captura Inteligente de Alunos (LeadCaptureModal)', () => {
     // Deve exibir o card de acolhimento existente sem botão de submit manual
     const stepExisting = page.locator('#step-existing');
     await expect(stepExisting).toBeVisible({ timeout: 3000 });
-    await expect(page.locator('#existing-phone-masked')).toContainText('•••••-9999');
+    await expect(page.locator('#existing-phone-masked')).toContainText('9****-9999');
+    await expect(page.locator('#existing-sub')).toContainText('Enviamos o código de segurança');
 
     // Auto-redirecionamento disparado
     await page.waitForURL(/autenticacao\/otp/, { timeout: 5000 });
-    expect(page.url()).toContain('id=usr_cpf_other_phone');
+    const currentUrl = new URL(page.url());
+    expect(currentUrl.searchParams.get('tel')).toBe('11987654321');
+    expect(currentUrl.searchParams.get('cpf')).toBe('52998224725');
+    expect(currentUrl.searchParams.has('id')).toBe(false);
   });
 
   test('acessibilidade do modal de captação (Axe-core WCAG 2A/AA)', async ({ page }) => {
