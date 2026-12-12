@@ -523,13 +523,15 @@ test.describe('Captura Inteligente de Alunos (LeadCaptureModal)', () => {
     const stepExisting = page.locator('#step-existing');
     await expect(stepExisting).toBeVisible({ timeout: 3000 });
     await expect(page.locator('#existing-phone-masked')).toContainText('9****-9999');
-    await expect(page.locator('#existing-sub')).toContainText('Enviamos o código de segurança');
+    // O código vai para o telefone cadastrado, então o cartão não promete código enviado.
+    await expect(stepExisting).not.toContainText('Enviamos');
 
-    // Auto-redirecionamento disparado
+    // Auto-redirecionamento para o diálogo de recuperação do app (CPF + novo telefone), sem tel
     await page.waitForURL(/autenticacao\/otp/, { timeout: 5000 });
     const currentUrl = new URL(page.url());
-    expect(currentUrl.searchParams.get('tel')).toBe('11987654321');
     expect(currentUrl.searchParams.get('cpf')).toBe('52998224725');
+    expect(currentUrl.searchParams.get('novo_telefone')).toBe('11987654321');
+    expect(currentUrl.searchParams.has('tel')).toBe(false);
     expect(currentUrl.searchParams.has('id')).toBe(false);
   });
 

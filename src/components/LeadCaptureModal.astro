@@ -948,7 +948,9 @@ import LeadSecurityFooter from './lead-modal/LeadSecurityFooter.astro';
                 Identificamos seu cadastro seguro vinculado ao celular com final
                 <strong id="existing-phone-masked">${masked}</strong>.
               </p>
-              <p class="existing-sub" id="existing-sub"></p>
+              <p class="existing-sub">
+                Para vincular este novo número, confirme sua identidade na próxima tela.
+              </p>
               <div class="existing-progress-wrap" aria-hidden="true">
                 <div class="existing-progress-bar" id="existing-progress-bar"></div>
               </div>
@@ -964,20 +966,16 @@ import LeadSecurityFooter from './lead-modal/LeadSecurityFooter.astro';
       if (existingPhoneMasked && data.masked_phone) {
         existingPhoneMasked.textContent = data.masked_phone;
       }
-      const existingSub = modal?.querySelector<HTMLElement>('#existing-sub');
-      if (existingSub) {
-        existingSub.textContent = codeSentOnWhatsApp(data)
-          ? 'Enviamos o código de segurança para o seu número cadastrado. Redirecionando para autenticação…'
-          : 'Redirecionando para autenticação…';
-      }
       if (speech) {
         speech.textContent = 'Identificamos que seu CPF já possui matrícula vinculada.';
       }
 
       const attr = initAttribution();
+      // The code for this CPF goes to the contacts on record, not the phone typed here, so the app's
+      // recovery dialog (cpf + novo_telefone) links the typed phone after an e-mail check.
       const targetUrl = new URL(`${appUrl}/autenticacao/otp`);
-      targetUrl.searchParams.set('tel', phoneDigits);
       targetUrl.searchParams.set('cpf', cpfDigits);
+      targetUrl.searchParams.set('novo_telefone', phoneDigits);
       if (attr?.ref) targetUrl.searchParams.set('ref', attr.ref);
 
       const existingLink = modal?.querySelector<HTMLAnchorElement>('#btn-existing-redirect');
