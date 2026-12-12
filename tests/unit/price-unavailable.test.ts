@@ -12,6 +12,7 @@ let handlers: Array<[string, Handler]>;
 
 class FakeElement {
   content: string | null = null;
+  html: boolean | undefined;
   constructor(public attributes: Record<string, string>) {}
   getAttribute(name: string) {
     return name in this.attributes ? this.attributes[name] : null;
@@ -19,8 +20,9 @@ class FakeElement {
   setAttribute(name: string, value: string) {
     this.attributes[name] = value;
   }
-  setInnerContent(content: string) {
+  setInnerContent(content: string, options?: { html: boolean }) {
     this.content = content;
+    this.html = options?.html;
   }
 }
 
@@ -82,6 +84,14 @@ describe('price sentence with a quote', () => {
     expect(handlers.some(([selector]) => selector === '[data-price-unavailable]')).toBe(false);
     const item = run('[data-price-card-line]', new FakeElement({ 'data-price-card-line': '', 'data-price-unavailable': '' }));
     expect(item.content).toBe(`12x de ${formatBRL(159.9)}`);
+  });
+
+  it('writes the promoter name as text, not HTML', () => {
+    const promoterName = '<img src=x onerror=alert(1)>Ana';
+    rewritePricing(new Response(''), { ...quote, promoter_name: promoterName }, 'ana');
+    const name = run('[data-promoter-name]', new FakeElement({ 'data-promoter-name': '' }));
+    expect(name.content).toBe(promoterName);
+    expect(name.html).toBe(false);
   });
 });
 
