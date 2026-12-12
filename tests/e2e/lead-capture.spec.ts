@@ -1,8 +1,19 @@
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Page, type Route } from './fixtures';
 import AxeBuilder from '@axe-core/playwright';
+
+/** Answers every POST /v1/auth/check the test did not plan for with a network failure and records its body. */
+async function failUnplannedCheck(route: Route, unplanned: unknown[]) {
+  unplanned.push(route.request().postDataJSON());
+  await route.abort('failed');
+}
 
 test.describe('Captura Inteligente de Alunos (LeadCaptureModal)', () => {
   test.beforeEach(async ({ page }) => {
+    // Every redirect lands on a local stand-in, never on the real student app.
+    await page.route('**/autenticacao/otp**', (route) =>
+      route.fulfill({ status: 200, contentType: 'text/html', body: '<p>otp stub</p>' })
+    );
+
     await page.route('**/v1/auth/check', async (route) => {
       await route.fulfill({
         status: 200,
@@ -184,13 +195,6 @@ test.describe('Captura Inteligente de Alunos (LeadCaptureModal)', () => {
 
   test.describe('POST /v1/leads com falha mantém o visitante no modal', () => {
     const GENERIC_ERROR = 'Não conseguimos enviar seus dados agora. Confira sua conexão e tente novamente.';
-
-    test.beforeEach(async ({ page }) => {
-      // A redirect lands on a local stand-in, never on the real code page.
-      await page.route('**/autenticacao/otp**', (route) =>
-        route.fulfill({ status: 200, contentType: 'text/html', body: '<p>otp stub</p>' })
-      );
-    });
 
     async function submitUpToEmail(page: Page) {
       await page.goto('/');
@@ -389,6 +393,7 @@ test.describe('Captura Inteligente de Alunos (LeadCaptureModal)', () => {
 
   test('telefone existente no banco redireciona diretamente para OTP sem pedir CPF ou email', async ({ page }) => {
     // Intercepta rota de check para simular número já cadastrado
+    const unplannedChecks: unknown[] = [];
     await page.route('**/v1/auth/check', async (route) => {
       const request = route.request();
       const postData = request.postDataJSON();
@@ -406,7 +411,7 @@ test.describe('Captura Inteligente de Alunos (LeadCaptureModal)', () => {
           }),
         });
       } else {
-        await route.continue();
+        await failUnplannedCheck(route, unplannedChecks);
       }
     });
 
@@ -438,6 +443,7 @@ test.describe('Captura Inteligente de Alunos (LeadCaptureModal)', () => {
     // Certifica que campos de CPF e e-mail permaneceram ocultos
     await expect(page.locator('#step-cpf')).toBeHidden();
     await expect(page.locator('#step-email')).toBeHidden();
+    expect(unplannedChecks).toEqual([]);
   });
 
   test('telefone existente sem código novo (otp_wait) redireciona para OTP sem dizer que enviou', async ({ page }) => {
@@ -481,6 +487,7 @@ test.describe('Captura Inteligente de Alunos (LeadCaptureModal)', () => {
 
   test('CPF existente com telefone diferente exibe aviso com auto-redirect sem botões', async ({ page }) => {
     // Intercepta rota de check: telefone novo, mas CPF já existe em outro número
+    const unplannedChecks: unknown[] = [];
     await page.route('**/v1/auth/check', async (route) => {
       const request = route.request();
       const postData = request.postDataJSON();
@@ -504,7 +511,7 @@ test.describe('Captura Inteligente de Alunos (LeadCaptureModal)', () => {
           }),
         });
       } else {
-        await route.continue();
+        await failUnplannedCheck(route, unplannedChecks);
       }
     });
 
@@ -533,6 +540,7 @@ test.describe('Captura Inteligente de Alunos (LeadCaptureModal)', () => {
     expect(currentUrl.searchParams.get('novo_telefone')).toBe('11987654321');
     expect(currentUrl.searchParams.has('tel')).toBe(false);
     expect(currentUrl.searchParams.has('id')).toBe(false);
+    expect(unplannedChecks).toEqual([]);
   });
 
   test('acessibilidade do modal de captação (Axe-core WCAG 2A/AA)', async ({ page }) => {

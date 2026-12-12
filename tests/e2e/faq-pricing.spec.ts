@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 
 const PAYMENT_QUESTION = 'Quais são as formas de pagamento?';
 

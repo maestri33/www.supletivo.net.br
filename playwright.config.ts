@@ -37,6 +37,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   use: {
     baseURL: BASE,
+    serviceWorkers: 'block',
   },
   projects: [
     {
@@ -45,7 +46,7 @@ export default defineConfig({
         ...devices['Pixel 7'],
         launchOptions: {
           ...(resolveChromium() ? { executablePath: resolveChromium() } : {}),
-          args: ['--no-sandbox', '--disable-dev-shm-usage'],
+          args: ['--no-sandbox', '--disable-dev-shm-usage', '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
         },
       },
     },

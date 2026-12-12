@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 // With no live quote the Worker swaps each [data-price-unavailable] block whole (src/lib/edge-pricing.ts).
 // A price hook outside such a block would get the placeholder dropped into the middle of its sentence.
