@@ -700,7 +700,8 @@ import LeadSecurityFooter from './lead-modal/LeadSecurityFooter.astro';
       const message = answer.status >= 400 && answer.status < 500 && typeof apiMessage === 'string'
         ? apiMessage
         : SAVE_LEAD_GENERIC_ERROR;
-      // The lead route sends no field code, so the message names the step that can fix it, as on the landing page.
+      // The phone and CPF refusals of the lead route carry no field code, so the step is read from the message text,
+      // as on the landing page. Any other message goes to the e-mail step.
       const field: 'phone' | 'cpf' | 'email' =
         /cpf/i.test(message) ? 'cpf' : /telefone|whatsapp/i.test(message) ? 'phone' : 'email';
       return { ok: false as const, message, field };
@@ -1091,7 +1092,7 @@ import LeadSecurityFooter from './lead-modal/LeadSecurityFooter.astro';
     }
 
     function showLeadError(field: keyof typeof leadErrorTargets, message: string) {
-      // Going back to an earlier step: forget the last check so the same value can be confirmed again.
+      // Phone and CPF are earlier steps: forget the last check so the same value can be confirmed again.
       if (field === 'phone') { lastCheckedPhone = ''; chipPhone?.click(); }
       else if (field === 'cpf') { lastCheckedCpf = ''; chipCpf?.click(); }
       else if (speech) speech.textContent = 'E para qual e-mail enviamos a cópia do seu plano acelerado?';
