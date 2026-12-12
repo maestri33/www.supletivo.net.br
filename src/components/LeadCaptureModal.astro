@@ -167,6 +167,8 @@ import LeadSecurityFooter from './lead-modal/LeadSecurityFooter.astro';
 
           <!-- ESTADO: CPF COM OUTRO TELEFONE LOCALIZADO (RENDERIZADO DINAMICAMENTE NO CLIENTE) -->
           <div id="step-existing" class="step-pane hidden"></div>
+
+          <p class="input-hint lead-form-alert" id="lead-form-alert" role="alert" hidden></p>
         </form>
 
         <LeadSecurityFooter />
@@ -460,6 +462,10 @@ import LeadSecurityFooter from './lead-modal/LeadSecurityFooter.astro';
     margin-top: 0.5rem;
     line-height: 1.4;
   }
+  .lead-form-alert {
+    border-left: 3px solid var(--danger);
+    padding-left: 0.6rem;
+  }
 
   /* Cartão de usuário já existente */
   .existing-user-card {
@@ -650,11 +656,12 @@ import LeadSecurityFooter from './lead-modal/LeadSecurityFooter.astro';
     }
 
     // ── DRY HELPERS (PONYTAIL) ────────────────────────────────────────────────
-    async function postBackendJson(
+    /** `status` is 0 when no answer arrived (network failure or timeout). */
+    async function postBackend(
       path: string,
       payload: Record<string, unknown>,
       label: string
-    ) {
+    ): Promise<{ status: number; body: Record<string, any> }> {
       const backendUrl = modal?.dataset.backendUrl?.replace(/\/+$/, '') ?? 'https://api.supletivo.net.br';
       const attr = initAttribution();
       try {
@@ -667,19 +674,58 @@ import LeadSecurityFooter from './lead-modal/LeadSecurityFooter.astro';
           }),
           signal: AbortSignal.timeout(30000),
         });
-        return res.ok ? await res.json() : null;
+        const parsed: unknown = await res.json().catch(() => null);
+        return { status: res.status, body: parsed && typeof parsed === 'object' ? parsed as Record<string, any> : {} };
       } catch (err) {
         console.warn(`[lead-capture] Falha ou timeout no ${label}:`, err);
-        return null;
+        return { status: 0, body: {} };
       }
+    }
+
+    async function postBackendJson(path: string, payload: Record<string, unknown>, label: string) {
+      const answer = await postBackend(path, payload, label);
+      return answer.status >= 200 && answer.status < 300 ? answer.body : null;
     }
 
     function checkAuth(payload: Record<string, unknown>) {
       return postBackendJson('/v1/auth/check', { send_otp: true, ...payload }, 'checkAuth');
     }
 
-    function saveLead(payload: { phone: string; cpf: string; email: string }) {
-      return postBackendJson('/v1/leads', payload, 'saveLead');
+    const SAVE_LEAD_GENERIC_ERROR =
+      'Não conseguimos enviar seus dados agora. Confira sua conexão e tente novamente.';
+
+    /** Lead route refusals that carry no code, mapped to the step they concern. */
+    const LEAD_FIELD_MESSAGES = new Map<string, 'phone' | 'cpf'>([
+      ['Telefone inválido.', 'phone'],
+      ['CPF informado é inválido.', 'cpf'],
+      ['CPF já cadastrado com outro telefone de contato.', 'cpf'],
+    ]);
+
+    /**
+     * POST /v1/leads. Without a stored lead the OTP page cannot help: the API sends no code to a phone
+     * it does not know. So every failure keeps the visitor here. The route answers unexpected errors with
+     * status 400 and their raw text, so only known messages are shown: validation, e-mail conflict, rate
+     * limit and the refusals above. Anything else gets the generic retry text. `field` is null when the
+     * message has no step to send the visitor to.
+     */
+    async function saveLead(payload: { phone: string; cpf: string; email: string }) {
+      const answer = await postBackend('/v1/leads', payload, 'saveLead');
+      if (answer.status >= 200 && answer.status < 300) return { ok: true as const, data: answer.body };
+      const apiMessage = answer.body.message ?? answer.body.error;
+      const text = typeof apiMessage === 'string' ? apiMessage : '';
+      const { status, body: { code } } = answer;
+      let field: 'phone' | 'cpf' | 'email' | null = null;
+      let message = SAVE_LEAD_GENERIC_ERROR;
+      if (text && status === 409 && code === 'EMAIL_CONFLICT') {
+        field = 'email';
+        message = text;
+      } else if (text && ((status === 400 && code === 'INVALID_REQUEST') || (status === 429 && code === 'RATE_LIMIT_EXCEEDED'))) {
+        message = text;
+      } else if (status === 400 && !code && LEAD_FIELD_MESSAGES.has(text)) {
+        field = LEAD_FIELD_MESSAGES.get(text) ?? null;
+        message = text;
+      }
+      return { ok: false as const, message, field };
     }
 
     function saveSession(data: Record<string, unknown>) {
@@ -1048,6 +1094,61 @@ import LeadSecurityFooter from './lead-modal/LeadSecurityFooter.astro';
       }
     });
 
+    // ── FALHA AO SALVAR O LEAD ────────────────────────────────────────────────
+    const leadErrorTargets = {
+      phone: { wrapper: phoneWrapper, hint: modal.querySelector<HTMLElement>('#phone-hint') },
+      cpf: { wrapper: cpfWrapper, hint: modal.querySelector<HTMLElement>('#cpf-hint') },
+      email: { wrapper: emailWrapper, hint: modal.querySelector<HTMLElement>('#email-hint') },
+    };
+    const leadFormAlert = modal.querySelector<HTMLElement>('#lead-form-alert');
+
+    function clearLeadError() {
+      for (const { wrapper, hint } of Object.values(leadErrorTargets)) {
+        wrapper?.classList.remove('invalid');
+        if (hint?.dataset.defaultText !== undefined) {
+          hint.removeAttribute('role');
+          hint.textContent = hint.dataset.defaultText;
+          delete hint.dataset.defaultText;
+        }
+      }
+      if (leadFormAlert) {
+        leadFormAlert.hidden = true;
+        leadFormAlert.textContent = '';
+      }
+    }
+
+    function showLeadError(field: keyof typeof leadErrorTargets | null, message: string) {
+      // Phone and CPF are earlier steps: forget the last check so the same value can be confirmed again.
+      if (field === 'phone') { lastCheckedPhone = ''; chipPhone?.click(); }
+      else if (field === 'cpf') { lastCheckedCpf = ''; chipCpf?.click(); }
+
+      // The visitor may open another step while the lead is being sent. Unless the message sends them to
+      // the phone or CPF step above, that step and its title stay; only the e-mail step gets its title
+      // back from the "Redirecionando" text.
+      const onEmailStep = !stepEmail?.classList.contains('hidden');
+      if (onEmailStep && speech) speech.textContent = 'E para qual e-mail enviamos a cópia do seu plano acelerado?';
+
+      // A message without a step, or for the e-mail step while it is closed, goes to the alert below every step.
+      if (field === null || (field === 'email' && !onEmailStep)) {
+        if (leadFormAlert) {
+          leadFormAlert.textContent = message;
+          leadFormAlert.hidden = false;
+        }
+        return;
+      }
+
+      const { wrapper, hint } = leadErrorTargets[field];
+      wrapper?.classList.remove('valid');
+      wrapper?.classList.add('invalid');
+      if (hint) {
+        hint.dataset.defaultText ??= hint.textContent ?? '';
+        hint.setAttribute('role', 'alert');
+        hint.textContent = message;
+      }
+    }
+
+    modal.querySelector('#lead-capture-form')?.addEventListener('input', clearLeadError);
+
     // ── SUBMISSÃO FINAL (AS 3 VALIDAÇÕES) ─────────────────────────────────────
     async function submitLeadCapture() {
       if (isSubmitting) return;
@@ -1061,6 +1162,9 @@ import LeadSecurityFooter from './lead-modal/LeadSecurityFooter.astro';
       if (!isEmailFormatValid(emailValue)) { inputEmail?.focus(); return; }
 
       isSubmitting = true;
+      // One send per visitor action: a typing pause still pending must not send again after a failure.
+      if (emailDebounceTimer) { clearTimeout(emailDebounceTimer); emailDebounceTimer = null; }
+      clearLeadError();
       emailWrapper?.classList.add('loading');
       emailWrapper?.classList.remove('valid');
 
@@ -1076,14 +1180,21 @@ import LeadSecurityFooter from './lead-modal/LeadSecurityFooter.astro';
       });
       track('lead_capture_submitted', { has_cpf: true, has_email: true });
 
-      const leadData = await saveLead({
+      const saved = await saveLead({
         phone: phoneDigits,
         cpf: cpfDigits,
         email: emailValue,
       });
-
-      const resolvedId = leadData?.user_id || leadExternalId || undefined;
       emailWrapper?.classList.remove('loading');
+
+      if (!saved.ok) {
+        // Still flagged as submitting here, so the blur that a step change causes cannot send the lead again.
+        showLeadError(saved.field, saved.message);
+        isSubmitting = false;
+        return;
+      }
+
+      const resolvedId = saved.data.user_id || leadExternalId || undefined;
       emailWrapper?.classList.add('valid');
       if (resolvedId) {
         leadExternalId = resolvedId;

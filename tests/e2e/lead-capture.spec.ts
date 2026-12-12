@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page, type Route } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
 test.describe('Captura Inteligente de Alunos (LeadCaptureModal)', () => {
@@ -182,42 +182,194 @@ test.describe('Captura Inteligente de Alunos (LeadCaptureModal)', () => {
     expect(sessionCookie).toBeDefined();
   });
 
-  test('falha HTTP 500 em POST /v1/leads degrada com fallback de external_id e redireciona para OTP', async ({ page }) => {
-    await page.route('**/v1/auth/check', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          found: false,
-          created: true,
-          registered: true,
-          external_id: 'usr_fallback_v1_777',
-        }),
-      });
-    });
-    await page.route('**/v1/leads', async (route) => {
-      await route.fulfill({
-        status: 500,
-        contentType: 'application/json',
-        body: JSON.stringify({ error: 'Internal Server Error' }),
-      });
+  test.describe('POST /v1/leads com falha mantém o visitante no modal', () => {
+    const GENERIC_ERROR = 'Não conseguimos enviar seus dados agora. Confira sua conexão e tente novamente.';
+
+    test.beforeEach(async ({ page }) => {
+      // A redirect lands on a local stand-in, never on the real code page.
+      await page.route('**/autenticacao/otp**', (route) =>
+        route.fulfill({ status: 200, contentType: 'text/html', body: '<p>otp stub</p>' })
+      );
     });
 
-    await page.goto('/');
-    await page.locator('a[data-cta="hero"]').click();
-    await page.locator('#lead-input-phone').fill('11987654321');
-    const cpfInput = page.locator('#lead-input-cpf');
-    await expect(cpfInput).toBeVisible({ timeout: 2000 });
-    await cpfInput.fill('52998224725');
+    async function submitUpToEmail(page: Page) {
+      await page.goto('/');
+      await page.locator('a[data-cta="hero"]').click();
+      await page.locator('#lead-input-phone').fill('11987654321');
+      const cpfInput = page.locator('#lead-input-cpf');
+      await expect(cpfInput).toBeVisible({ timeout: 2000 });
+      await cpfInput.fill('52998224725');
+      const emailInput = page.locator('#lead-input-email');
+      await expect(emailInput).toBeVisible({ timeout: 2000 });
+      await emailInput.fill('aluno.teste@gmail.com');
+      await emailInput.blur();
+    }
 
-    const emailInput = page.locator('#lead-input-email');
-    await expect(emailInput).toBeVisible({ timeout: 2000 });
-    await emailInput.fill('fallback.aluno@gmail.com');
-    await emailInput.blur();
+    /** The modal redirects 300 ms after a saved lead; waiting longer proves no redirect is coming. */
+    async function expectNoRedirect(page: Page) {
+      await page.waitForTimeout(1000);
+      expect(page.url()).not.toContain('/autenticacao/otp');
+    }
 
-    await page.waitForURL(/autenticacao\/otp/, { timeout: 5000 });
-    expect(page.url()).toContain('id=usr_fallback_v1_777');
-    expect(page.url()).toContain('tel=11987654321');
+    async function routeLeads(page: Page, answer: (route: Route) => Promise<void>) {
+      const calls: string[] = [];
+      await page.route('**/v1/leads', async (route) => {
+        calls.push(route.request().url());
+        await answer(route);
+      });
+      return calls;
+    }
+
+    test('HTTP 500: mostra a mensagem de nova tentativa no alerta e não redireciona', async ({ page }) => {
+      const calls = await routeLeads(page, (route) =>
+        route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Internal Server Error' }) })
+      );
+      await submitUpToEmail(page);
+
+      const alert = page.locator('#lead-form-alert');
+      await expect(alert).toBeVisible();
+      await expect(alert).toHaveText(GENERIC_ERROR);
+      await expect(alert).toHaveAttribute('role', 'alert');
+      await expect(page.locator('#lead-modal-title')).toContainText('qual e-mail');
+      await expectNoRedirect(page);
+      expect(calls).toHaveLength(1);
+
+      // Typing again hides the alert.
+      await page.locator('#lead-input-email').fill('aluno.teste2@gmail.com');
+      await expect(alert).toBeHidden();
+    });
+
+    test('HTTP 500 atrasado com clique no telefone: alerta visível na etapa do telefone', async ({ page }) => {
+      let releaseAnswer = () => {};
+      const answerReleased = new Promise<void>((resolve) => { releaseAnswer = resolve; });
+      let requestSeen = () => {};
+      const requestArrived = new Promise<void>((resolve) => { requestSeen = resolve; });
+      await routeLeads(page, async (route) => {
+        requestSeen();
+        await answerReleased;
+        await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Internal Server Error' }) });
+      });
+      await submitUpToEmail(page);
+
+      await requestArrived;
+      await page.locator('#chip-phone').click();
+      await expect(page.locator('#lead-input-phone')).toBeVisible();
+      const phoneTitle = await page.locator('#lead-modal-title').textContent();
+      releaseAnswer();
+
+      const alert = page.locator('#lead-form-alert');
+      await expect(alert).toBeVisible();
+      await expect(alert).toHaveText(GENERIC_ERROR);
+      await expect(page.locator('#lead-input-phone')).toBeVisible();
+      await expect(page.locator('#lead-input-email')).toBeHidden();
+      await expect(page.locator('#lead-modal-title')).toHaveText(phoneTitle ?? '');
+      await expect(page.locator('#lead-modal-title')).not.toContainText('e-mail');
+      await expectNoRedirect(page);
+    });
+
+    test('HTTP 400 com mensagem interna: mostra só o aviso genérico', async ({ page }) => {
+      const internal = 'D1_ERROR: no such table: users: SQLITE_ERROR';
+      await routeLeads(page, (route) =>
+        route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: internal }) })
+      );
+      await submitUpToEmail(page);
+
+      await expect(page.locator('#lead-form-alert')).toHaveText(GENERIC_ERROR);
+      await expect(page.locator('#lead-capture-modal')).not.toContainText('D1_ERROR');
+      await expectNoRedirect(page);
+    });
+
+    test('HTTP 409 de e-mail em uso: mostra a mensagem da API no e-mail', async ({ page }) => {
+      await routeLeads(page, (route) =>
+        route.fulfill({
+          status: 409,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'Este e-mail já está cadastrado em outra conta.', code: 'EMAIL_CONFLICT' }),
+        })
+      );
+      await submitUpToEmail(page);
+
+      await expect(page.locator('#email-hint')).toHaveText('Este e-mail já está cadastrado em outra conta.');
+      await expect(page.locator('#email-wrapper')).toHaveClass(/invalid/);
+      await expect(page.locator('#lead-form-alert')).toBeHidden();
+      await expectNoRedirect(page);
+    });
+
+    test('falha de rede: mostra a mensagem de nova tentativa e não redireciona', async ({ page }) => {
+      await routeLeads(page, (route) => route.abort('failed'));
+      await submitUpToEmail(page);
+
+      await expect(page.locator('#lead-form-alert')).toHaveText(GENERIC_ERROR);
+      await expectNoRedirect(page);
+    });
+
+    test('HTTP 429: mostra a mensagem da API e deixa tentar de novo', async ({ page }) => {
+      let answerStatus = 429;
+      const calls = await routeLeads(page, (route) =>
+        answerStatus === 429
+          ? route.fulfill({
+              status: 429,
+              contentType: 'application/json',
+              headers: { 'Retry-After': '42' },
+              body: JSON.stringify({
+                error: 'Muitas tentativas em sequência. Aguarde alguns minutos e tente novamente.',
+                code: 'RATE_LIMIT_EXCEEDED',
+                retry_after: 42,
+              }),
+            })
+          : route.fulfill({
+              status: 201,
+              contentType: 'application/json',
+              body: JSON.stringify({ success: true, user_id: 'usr_retry_ok', status: 'lead' }),
+            })
+      );
+      await submitUpToEmail(page);
+
+      await expect(page.locator('#lead-form-alert')).toHaveText(
+        'Muitas tentativas em sequência. Aguarde alguns minutos e tente novamente.'
+      );
+      await expectNoRedirect(page);
+
+      // The modal has no submit button: leaving the e-mail field sends again, as it did the first time.
+      answerStatus = 201;
+      await page.locator('#lead-input-email').focus();
+      await page.locator('#lead-input-email').blur();
+      await page.waitForURL(/autenticacao\/otp/, { timeout: 4000 });
+      expect(page.url()).toContain('id=usr_retry_ok');
+      expect(calls).toHaveLength(2);
+    });
+
+    test('HTTP 400 sobre o CPF: volta ao CPF com a mensagem da API e não redireciona', async ({ page }) => {
+      await routeLeads(page, (route) =>
+        route.fulfill({
+          status: 400,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'CPF já cadastrado com outro telefone de contato.' }),
+        })
+      );
+      await submitUpToEmail(page);
+
+      await expect(page.locator('#lead-input-cpf')).toBeVisible();
+      await expect(page.locator('#cpf-hint')).toHaveText('CPF já cadastrado com outro telefone de contato.');
+      await expect(page.locator('#cpf-wrapper')).toHaveClass(/invalid/);
+      await expectNoRedirect(page);
+
+      // Typing in the field clears the error and restores the hint.
+      await page.locator('#lead-input-cpf').fill('');
+      await expect(page.locator('#cpf-hint')).toContainText('Validação cadastral oficial');
+      await expect(page.locator('#cpf-wrapper')).not.toHaveClass(/invalid/);
+    });
+
+    test('HTTP 400 sobre o telefone: volta ao WhatsApp com a mensagem da API', async ({ page }) => {
+      await routeLeads(page, (route) =>
+        route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'Telefone inválido.' }) })
+      );
+      await submitUpToEmail(page);
+
+      await expect(page.locator('#lead-input-phone')).toBeVisible();
+      await expect(page.locator('#phone-hint')).toHaveText('Telefone inválido.');
+      await expectNoRedirect(page);
+    });
   });
 
   test('detecção de CPF inválido mantém estado pendente sem avançar', async ({ page }) => {
