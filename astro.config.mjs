@@ -31,7 +31,7 @@ export default defineConfig({
     // CSS pequeno → inline no HTML, elimina request render-blocking
     inlineStylesheets: 'always',
   },
-  // Font files come from the installed @fontsource packages, so the build needs no network (#66).
+  // The build must not fetch fonts from the network.
   fonts: [
     {
       provider: fontProviders.local(),
