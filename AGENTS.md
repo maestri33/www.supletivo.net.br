@@ -66,7 +66,7 @@
 
 ## 6. Arquitetura de Componentes, Seções e Fontes (Padrão AstroWind)
 - **Gestão de Fontes Nativa (Astro Fonts API)**:
-  - Fontes são gerenciadas nativamente pelo Astro no `astro.config.mjs` usando `fontProviders.fontsource()` para `Inter` (400, 700) e `Archivo Black` (400).
+  - Fontes são gerenciadas nativamente pelo Astro no `astro.config.mjs` usando `fontProviders.local()` com os arquivos dos pacotes `@fontsource/*` instalados (o build não acessa a rede) para `Inter` (400, 700) e `Archivo Black` (400).
   - Preloading e fallbacks métricos ajustados são injetados pelo componente `<Font cssVariable="..." preload />` de `astro:assets` em `src/layouts/Base.astro`.
   - Zero declarações `@font-face` manuais ou chamadas externas ao Google Fonts.
 - **Padrão de Seções e Widgets**:
