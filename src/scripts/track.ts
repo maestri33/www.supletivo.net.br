@@ -12,7 +12,8 @@ declare global {
 
 window.dataLayer = window.dataLayer || [];
 
-// Property names that hold personal data. They never go to the dataLayer.
+// Exact property names track() refuses: it throws in dev and drops them in production.
+// Personal data under other keys, or inside values, is not caught.
 const PERSONAL_KEYS = ['phone', 'cpf', 'email', 'name', 'tel'];
 
 export function track(eventName: string, payload: Record<string, unknown> = {}): void {
@@ -20,7 +21,7 @@ export function track(eventName: string, payload: Record<string, unknown> = {}):
   for (const key of PERSONAL_KEYS) {
     if (!(key in safe)) continue;
     if (import.meta.env.DEV) {
-      throw new Error(`track("${eventName}"): "${key}" is personal data and cannot go to the dataLayer`);
+      throw new Error(`track("${eventName}"): "${key}" is on the personal data list and cannot go to the dataLayer`);
     }
     delete safe[key];
   }

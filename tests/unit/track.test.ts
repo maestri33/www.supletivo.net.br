@@ -15,7 +15,7 @@ describe('track: personal data guard', () => {
   it.each(PERSONAL_KEYS)('development: throws on "%s" and pushes nothing', (key) => {
     vi.stubEnv('DEV', true);
 
-    expect(() => track('lead_phone_existing', { existing: true, [key]: '11999990003' })).toThrow(`"${key}" is personal data`);
+    expect(() => track('lead_phone_existing', { existing: true, [key]: '11999990003' })).toThrow(`"${key}" is on the personal data list`);
     expect(window.dataLayer).toEqual([]);
   });
 
