@@ -485,6 +485,53 @@ test.describe('Captura Inteligente de Alunos (LeadCaptureModal)', () => {
     await expect(page.locator('#step-cpf')).toBeHidden();
   });
 
+  test('telefone existente: nenhuma entrada do dataLayer leva os dígitos digitados', async ({ page }) => {
+    const typed = '11999990003';
+    await page.route('**/v1/auth/check', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          exists: true,
+          otp_sent: true,
+          otp_wait: null,
+          masked_phone: '(11) 9****-0003',
+          masked_email: null,
+          channels: { whatsapp: true, email: false },
+        }),
+      })
+    );
+
+    // The redirect discards the page, so each entry is copied out when it is pushed.
+    const entries: string[] = [];
+    await page.exposeFunction('recordDataLayerEntry', (entry: string) => {
+      entries.push(entry);
+    });
+    await page.addInitScript(() => {
+      const win = window as unknown as { dataLayer?: unknown[]; recordDataLayerEntry: (entry: string) => void };
+      const layer = (win.dataLayer = win.dataLayer || []);
+      const push = layer.push.bind(layer);
+      layer.push = (...items: unknown[]) => {
+        for (const item of items) win.recordDataLayerEntry(JSON.stringify(item));
+        return push(...items);
+      };
+    });
+
+    await page.goto('/');
+    await page.locator('a[data-cta="hero"]').click();
+    await page.locator('#lead-input-phone').fill(typed);
+    await page.waitForURL(/autenticacao\/otp/, { timeout: 4000 });
+
+    expect(entries.length).toBeGreaterThan(0);
+    for (const entry of entries) {
+      expect(entry).not.toContain(typed);
+      // Also catches the number written with a mask, such as (11) 99999-0003.
+      expect(entry.replace(/\D/g, '')).not.toContain(typed);
+    }
+    const existing = entries.map((entry) => JSON.parse(entry)).filter((entry) => entry.event === 'lead_phone_existing');
+    expect(existing).toEqual([{ event: 'lead_phone_existing', existing: true }]);
+  });
+
   test('CPF existente com telefone diferente exibe aviso com auto-redirect sem botões', async ({ page }) => {
     // Intercepta rota de check: telefone novo, mas CPF já existe em outro número
     const unplannedChecks: unknown[] = [];

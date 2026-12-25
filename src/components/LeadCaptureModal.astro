@@ -805,7 +805,7 @@ import LeadSecurityFooter from './lead-modal/LeadSecurityFooter.astro';
             : 'Que bom ter você de volta! Localizamos seu cadastro. Redirecionando…';
         }
         saveSession({ phone: digits });
-        track('lead_phone_existing', { phone: digits });
+        track('lead_phone_existing', { existing: true });
         redirectToOtp({ tel: digits }, 500);
         return;
       }
