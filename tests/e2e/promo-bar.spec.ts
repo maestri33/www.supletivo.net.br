@@ -337,6 +337,10 @@ test.describe('mobile 360 x 767: fixed bars never cover the eligibility buttons'
           },
           [selector, y] as const,
         );
+        // The page reacts to the jump one frame later: it drops "hidden-by-hero" first and hides
+        // the alert for the widget right after. A read taken before that frame passes on the old
+        // state, and the next one can land between the two steps, so wait for the settled state.
+        await expect(page.locator(BAR)).toHaveClass(/hidden-by-section/);
         await expect
           .poll(async () => (await hitAtCenter(page, selector)).ok, {
             message: `button ${key} with its center ${y}px from the top`,
