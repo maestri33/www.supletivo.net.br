@@ -337,6 +337,9 @@ test.describe('mobile 360 x 767: fixed bars never cover the eligibility buttons'
           },
           [selector, y] as const,
         );
+        // On the first jump the alert is still hidden by the hero, so the hit check can pass too early.
+        // The page swaps "hidden-by-hero" for "hidden-by-section" a frame later; wait for the swap to finish.
+        await expect(page.locator(BAR)).toHaveClass(/hidden-by-section/);
         await expect
           .poll(async () => (await hitAtCenter(page, selector)).ok, {
             message: `button ${key} with its center ${y}px from the top`,
