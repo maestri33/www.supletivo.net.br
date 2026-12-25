@@ -1,4 +1,5 @@
 // @ts-check
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, fontProviders } from 'astro/config';
@@ -8,6 +9,14 @@ import tailwindcss from '@tailwindcss/vite';
 import seoFiles from './integrations/seo-files.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const require = createRequire(import.meta.url);
+
+/**
+ * The unicode-range a @fontsource package declares for its latin files.
+ * @param {string} pkg
+ * @returns {[string, ...string[]]}
+ */
+const latinRange = (pkg) => require(`${pkg}/unicode.json`).latin.split(',');
 
 // SITE = domínio canônico (canonical, OG, sitemap.xml, robots.txt).
 // Configurável via .env ou variável de ambiente no build.
@@ -22,24 +31,44 @@ export default defineConfig({
     // CSS pequeno → inline no HTML, elimina request render-blocking
     inlineStylesheets: 'always',
   },
+  // The build must not fetch fonts from the network.
   fonts: [
     {
-      provider: fontProviders.fontsource(),
+      provider: fontProviders.local(),
       name: 'Inter',
       cssVariable: '--font-inter',
-      weights: [400, 700],
-      styles: ['normal'],
-      subsets: ['latin'],
       fallbacks: ['sans-serif'],
+      unicodeRange: latinRange('@fontsource/inter'),
+      options: {
+        variants: [
+          {
+            weight: 400,
+            style: 'normal',
+            src: ['@fontsource/inter/files/inter-latin-400-normal.woff2'],
+          },
+          {
+            weight: 700,
+            style: 'normal',
+            src: ['@fontsource/inter/files/inter-latin-700-normal.woff2'],
+          },
+        ],
+      },
     },
     {
-      provider: fontProviders.fontsource(),
+      provider: fontProviders.local(),
       name: 'Archivo Black',
       cssVariable: '--font-archivo-black',
-      weights: [400],
-      styles: ['normal'],
-      subsets: ['latin'],
       fallbacks: ['sans-serif'],
+      unicodeRange: latinRange('@fontsource/archivo-black'),
+      options: {
+        variants: [
+          {
+            weight: 400,
+            style: 'normal',
+            src: ['@fontsource/archivo-black/files/archivo-black-latin-400-normal.woff2'],
+          },
+        ],
+      },
     },
   ],
   integrations: [svelte(), seoFiles()],
